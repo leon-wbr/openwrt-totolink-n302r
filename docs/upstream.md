@@ -1,0 +1,75 @@
+# Upstreaming and maintenance
+
+What of the N302R work could go to OpenWrt, LuCI or the kernel, what can't and why, what the overlay approach costs to keep alive, how that cost could shrink, and how a public release would look. State as of 13 Dec 2026. Nothing here has been sent anywhere: every contribution needs the maintainer's go-ahead and their `Signed-off-by`.
+
+Some of the files named below are in the separate kiln repository, and are marked so. Claims about upstream projects that this repository can't confirm by itself are marked "not checked here".
+
+## 1. Realistic upstream candidates
+
+| What | Where it is | State | Next step |
+|---|---|---|---|
+| rpcd exec crash fix | kiln: `backend/patches/rpcd/0002-exec-unregister-exec-pipe-descriptors-before-closing.patch` (on kiln's main), with a QEMU repro in `backend/patches/rpcd/repro/` | Ready as a patch. It carries the maintainer's `From:` but no `Signed-off-by` yet. This repository carried a copy for M3 and dropped it again with kiln; `openwrt/build.sh` has no step that applies it, whether kiln's feed brings it into image 3 is not checked here | Add the maintainer's `Signed-off-by`, send to openwrt/rpcd (`exec.c`); ask for the backport to `package/system/rpcd` in 24.10 and 25.12 |
+| Image tool for the Realtek `.web` format (`cr6c`/`r6cr`/`w6cg` sections) and the single-section `cs6c` image | `tools/webimg.py` (check, `--build` and `--build-cs6c`) and the image recipe in `openwrt/target/linux/rtl8196e/image/Makefile`; the section table is also read by `tools/parse_web.py` | Works for this unit: T-emu-4 showed the stock boa/fwd writing its output byte for byte, and the unit runs U6 from it. It is Python with the N302R's model string and partition sizes as constants | Rewrite as a small C tool in OpenWrt's `firmware-utils` (which is where OpenWrt keeps vendor image packers), with the model string, burn addresses and limits as options. Other routers with Realtek's RTL819x SDK bootloader use the same magics: `docs/a702r-feasibility.md` found `cr6c`/`r6cr`/`w6cg`/`cs6c` in the A702R's boa too |
+| kiln's fixes for LuCI and OpenWrt | kiln: `docs/upstream.md`, on kiln's main (ecc90b7) | That list has the rpcd patch above, two LuCI menu/feature-detection fixes and Georgian strings for Weblate | Follow that document; it belongs to the kiln repository |
+| Generic OpenWrt or kernel fixes found on the way | none open today | The candidates so far are N302R-specific (see section 2) | Note each one here when found, with a reproduction outside the N302R |
+
+Two things that look generic but are not ready: `mtdsplit_cs6c` (`openwrt/target/linux/rtl8196e/files-6.18/drivers/mtd/mtdsplit/mtdsplit_cs6c.c`) only makes sense together with a target that uses it, and the factory reset quirk (`docs/openwrt.md`, "Factory reset") has no root cause yet.
+
+## 2. Not realistic upstream, and why
+
+These parts carry most of the maintenance, and they stay in this repository.
+
+| Part | Where | Why it stays here |
+|---|---|---|
+| The `rtl8196e` target | `openwrt/target/linux/rtl8196e/`, the board in `toolchain/kernel/dts/rtl8196e-totolink-n302r-plus.dts` and `toolchain/kernel/patches/` | A device with 4 MB flash and 32 MB RAM. OpenWrt stopped building images for 4/32 devices from 22.03 on (not checked here), so a new target for one would not be accepted |
+| Lexra toolchain support | `toolchain/patches/gcc/15.2.0/980-lexra-no-lwl-lwr.patch`, `toolchain/patches/musl/1.2.6/910-lexra-lx4380-no-rdhwr.patch`, `openwrt/patches/0001-lexra-lx4380-cpu-type.patch`, plus jnilo1's binutils/gcc/musl patches (`docs/provenance.md`) | Lexra cores lack the unaligned load/store instructions (`lwl`/`lwr`/`swl`/`swr`) and need their own CPU type. Mainline GCC has never had Lexra support (not checked here), and a patent-era MIPS variant with one hobby user base is not something GCC or binutils would take now |
+| Lexra and RTL8196E in the mainline kernel | jnilo1's `patches-6.18` and `files-6.18` at `toolchain/jnilo1.pin`, plus `toolchain/kernel/patches/` | Not in mainline (not checked here beyond the fact that we need jnilo1's patches to boot). Mainline MIPS is shrinking, not taking new old cores |
+| Realtek's `rtl8192cd` Wi-Fi driver | `drivers/rtl8192cd/`, `openwrt/feed/rtl8192cd/` | Vendor code (v1.7 from Realtek's SDK, `docs/provenance.md`) on wireless extensions with its own WPA, no cfg80211/mac80211 (`docs/m4-wifi-openwrt.md`). The kernel would not take it in this form; the way out is a mainline driver (section 4) |
+
+## 3. Maintenance load of the overlay approach
+
+The overlay is: a pinned OpenWrt release, plus our target directory, toolchain patches, kernel patches, the Wi-Fi driver and our own flash and recovery path, applied by `openwrt/build.sh`.
+
+| Part | What it is | Risk on updates |
+|---|---|---|
+| Device data | DTS, `base-files` (MACs, network, rootfs_data), `n302r-wifi-import` | Low. Breaks only when OpenWrt changes board.d or preinit conventions |
+| Target patches | jnilo1's 6.18 patches (pinned), `toolchain/kernel/patches/`, `patches-6.18/951`–`954` | Medium. Each 6.18 point release can make a hunk fail; jnilo1 may move on to another kernel |
+| Toolchain | the Lexra patches above, and removing OpenWrt's `300-mips_Os_cpu_rtx_cost_model.patch` | Medium to high. Every OpenWrt major release moves gcc, binutils or musl; the musl patch already had to be rebased once for 25.12's 1.2.5 (`docs/openwrt.md`) |
+| Wi-Fi driver | `drivers/rtl8192cd/` with our 6.18 port (`rtl_compat.c`, the private ioctls from U6) | High. Wireless extensions and old DMA/PCI APIs are what the kernel removes first |
+| Own flash and recovery path | `tools/webimg.py`, the parachute (`payload/para.c`, `openwrt/feed/n302r-parachute/`), the emulator (`emu/qemu/`, `tests/emu/`) | Low to medium. Stable as long as the bootloader stays stock; the emulator is what makes changes safe, and it needs QEMU patch rebases too |
+
+Rough cost, as estimates from the M3 and M5 work, not measured:
+
+- **OpenWrt point release** (25.12.x): rebuild, run the emulator tests, a day on the unit. Half a day of work when nothing breaks.
+- **6.18 point release**: update the kernel version, refresh patches, rebuild, emulator tests. Half a day to a day; more when jnilo1's patches or the Wi-Fi port need a hunk rewritten.
+- **Yearly OpenWrt major release**: rebase the toolchain patches on new gcc/binutils/musl, check the size budget again, rerun the whole emulator suite and the unit checks. One to two weeks.
+
+**The 25.12 + 6.18 hybrid.** M5 takes openwrt-25.12 (5c385de1) with the 6.18 kernel parts from main (fec9a568), Linux 6.18.67 (`docs/openwrt.md`, "Base"). OpenWrt doesn't ship that combination, so nobody else tests it, and every 25.12 point release means carrying main's kernel parts forward by hand. 6.18 is the current long-term kernel (not checked here), so it is the right kernel to stay on; the hybrid should end as soon as an OpenWrt release ships 6.18 itself, and then the overlay pins that release unchanged.
+
+**Long-term risks.**
+
+- The Wi-Fi driver against kernel APIs: wireless extensions, private ioctls and the old PCI/DMA helpers can be removed in any new long-term kernel. Staying on 6.18 buys time until 6.18 reaches its end of life.
+- Upstream dropping old MIPS: OpenWrt or the kernel removing pieces the target relies on (32-bit MIPS big-endian, soft float, small-flash options), or OpenWrt's toolchain moving past what the Lexra patches can follow.
+- Flash growth: M3 left 87,092 B before the stock flatfs, and M5 freed more with the space work. Each OpenWrt release grows a little; 4 MB will run out, and then features have to go.
+
+## 4. Levers to reduce the load
+
+- **A mainline Wi-Fi driver.** The radio is an RTL8192E(R) on PCIe, ID `10ec:818b` (`docs/m4-wifi-ram-test.md`, `docs/hardware-versions.md`). Mainline's rtlwifi family has an `rtl8192ee` driver for a PCIe RTL8192EE (not checked here). A time-boxed feasibility check first: is that the same chip and PCI ID, does rtlwifi work on a big-endian, non-coherent Lexra system, does its AP mode work with hostapd, and does mac80211 + cfg80211 + hostapd fit the flash (`docs/m4-wifi-openwrt.md` already counts about 90 KB of squashfs for OpenWrt's wireless scripts alone). If it works, the biggest maintenance item disappears; if it doesn't fit, it is a clear answer.
+- **Sharing maintenance with RTL819x community projects.** The kernel side already depends on [jnilo1/rtl8196e-gateway](https://github.com/jnilo1/rtl8196e-gateway) (`toolchain/jnilo1.pin`), so feeding our kernel fixes back there is the obvious first step. Which other RTL819x projects are active needs research; `docs/a702r-feasibility.md` lists ports for the newer RTL8197F, not for the RTL8196E.
+- **Scripting the release path.** One command from a pinned OpenWrt commit to the release files (images, sha256sums, manifest, source archive), with the emulator tests as the gate, so a point release is mostly machine time.
+
+## 5. Release approach
+
+- An overlay repository on a pinned OpenWrt release, released on GitHub Releases with versions like `25.12.0-n302r.1`.
+- Each release carries: a factory image for a box on stock firmware, the TFTP recovery image, a sysupgrade image, `sha256sums`, the manifest, and the GPL sources (the pinned OpenWrt commit and all our patches and packages); ideally an ImageBuilder too.
+- Caveats from the current images. M5's single `cs6c` image can only be installed over TFTP: the stock web upgrade refuses `cs6c`, so the "factory image in TOTOLINK format" means either the M3-style `.web` or documented TFTP install from download mode. There is no sysupgrade yet: `sysupgrade` on these images stops with "Firmware upgrade is not implemented for this platform" (`docs/openwrt.md`), so the target's upgrade support has to be written before it can be tested.
+- Images ship defaults only. No Wi-Fi key and no personal settings: M5 imports the Wi-Fi settings from the stock flash at first boot (`n302r-wifi-import`), but the U6 test image has the maintainer's Wi-Fi key built in (`docs/u6.md`) and must never be published. The OpenWrt images also put the maintainer's ssh key into root's `authorized_keys` (`openwrt/image.sh`), and the parachute sends the box to download mode if nobody logs in within 900 s. A public image needs its own first-login path and a parachute default that a stranger can't trip.
+- Licences: `rtl8192cd` is GPL-2.0 (`docs/provenance.md`), but the firmware blobs in `drivers/rtl8192cd/WlanHAL/Data/8192E/` carry no licence statement in this repository; that needs an answer before they go into a public image.
+- A "maintained until" statement, for example security updates until the end of 6.18's long-term support.
+- Recommendation: the first public release only after image 3 has run on the maintainer's unit for a few days and sysupgrade is written and tested.
+
+## 6. Recommendation and next steps
+
+1. Finish the images (M3, M5, M5 + kiln) on the unit first.
+2. Then send the rpcd patch with the maintainer's sign-off, and propose the image tool to `firmware-utils` as a C rewrite of `tools/webimg.py`.
+3. Later, two investigation workers: the Wi-Fi chip against mainline drivers (section 4, time-boxed), and which RTL819x community projects are active and would share the target and toolchain work.

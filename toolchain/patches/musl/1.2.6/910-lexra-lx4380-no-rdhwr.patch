@@ -1,0 +1,33 @@
+diff -ruN a/arch/mips/pthread_arch.h b/arch/mips/pthread_arch.h
+--- a/arch/mips/pthread_arch.h	2026-12-11 00:47:40
++++ b/arch/mips/pthread_arch.h	2026-12-11 00:47:40
+@@ -4,6 +4,11 @@
+ 	register uintptr_t tp;
+ 	__asm__ ("mflxc0 %0, $8" : "=r" (tp) );
+ 	return tp;
++#elif defined(__mlx4380)
++	/* The RLX4181 has no rdhwr and the stock 2.6.30 kernel doesn't emulate it (SIGILL, T1b ISA probe).
++	 * Single-threaded userland only: the pointer lives in a variable set by __set_thread_area. */
++	extern hidden uintptr_t __lexra_tp;
++	return __lexra_tp;
+ #else
+ 	register uintptr_t tp __asm__("$3");
+ #if __mips_isa_rev < 2
+diff -ruN a/src/thread/__set_thread_area.c b/src/thread/__set_thread_area.c
+--- a/src/thread/__set_thread_area.c	2026-12-11 00:47:40
++++ b/src/thread/__set_thread_area.c	2026-12-11 00:47:40
+@@ -1,7 +1,14 @@
+ #include "pthread_impl.h"
+ 
++#ifdef __mlx4380
++hidden uintptr_t __lexra_tp;
++#endif
++
+ int __set_thread_area(void *p)
+ {
++#ifdef __mlx4380
++	__lexra_tp = (uintptr_t)p;
++#endif
+ #ifdef SYS_set_thread_area
+ 	return __syscall(SYS_set_thread_area, p);
+ #else

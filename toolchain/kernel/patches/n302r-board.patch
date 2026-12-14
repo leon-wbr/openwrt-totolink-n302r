@@ -1,0 +1,25 @@
+--- a/arch/mips/realtek/Kconfig
++++ b/arch/mips/realtek/Kconfig
+@@ -49,6 +49,11 @@
+ 		depends on SOC_RTL8196E
+ 		select BUILTIN_DTB
+ 
++	config DTB_RTL8196E_N302R
++		bool "TOTOLINK N302R Plus (rtl8196e-totolink-n302r-plus.dtb)"
++		depends on SOC_RTL8196E
++		select BUILTIN_DTB
++
+ endchoice
+ 
+ config RTL8196E_IMEM
+--- a/arch/mips/boot/dts/realtek/Makefile
++++ b/arch/mips/boot/dts/realtek/Makefile
+@@ -13,6 +13,8 @@
+ 
+ dtb-$(CONFIG_DTB_RTL8196E_SENGLED_E39_G8C)	+= rtl8196e-sengled-e39-g8c.dtb
+ 
++dtb-$(CONFIG_DTB_RTL8196E_N302R)	+= rtl8196e-totolink-n302r-plus.dtb
++
+ obj-y				+= $(patsubst %.dtb, %.dtb.o, $(dtb-y))
+ 
+ # Force kbuild to make empty built-in.o if necessary

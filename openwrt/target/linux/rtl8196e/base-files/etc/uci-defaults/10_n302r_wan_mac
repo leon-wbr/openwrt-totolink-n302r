@@ -1,0 +1,11 @@
+#!/bin/sh
+# The WAN jack (eth1) as its own device section, so a MAC bound at the ISP can be cloned (docs/openwrt.md):
+#   uci set network.wan_dev.macaddr=AA:BB:CC:DD:EE:FF && uci commit network && ifup wan
+# Unset (the default) means eth1's own MAC.
+uci -q get network.wan_dev >/dev/null && exit 0
+uci -q batch <<-UCI
+	set network.wan_dev=device
+	set network.wan_dev.name='eth1'
+	commit network
+UCI
+exit 0

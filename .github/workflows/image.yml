@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Builds the image without kiln (KILN=0 RELEASE=1) the way release.yml does, on PRs that touch the build and on pushes
+# to main, then the "defaults only" check, and only then uploads it (7 days). No secrets: kiln isn't checked out.
+# Does nothing while the repository is private. A cold run takes about 2.5 hours, a cached one much less.
+name: image
+
+on:
+  pull_request:
+    paths: [".github/workflows/image.yml", "openwrt/**", "toolchain/**", "drivers/**", "payload/**", "tools/webimg.py"]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: repo
+          persist-credentials: false
+
+      - name: Pins
+        id: pins
+        working-directory: repo
+        run: |
+          read -r url sha < toolchain/jnilo1.pin
+          echo "jnilo1=$sha" >> "$GITHUB_OUTPUT" && echo "jnilo1_repo=${url#https://github.com/}" >> "$GITHUB_OUTPUT"
+          owrt=$(sed -nE 's/.*[[:space:]]OWRT=([0-9a-f]{40}) OWRT_MAIN=([0-9a-f]{40}).*/\1 \2/p' openwrt/build.sh)
+          read -r base main <<< "$owrt"
+          test -n "$main" && echo "openwrt=$base" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.pins.outputs.jnilo1_repo }}
+          ref: ${{ steps.pins.outputs.jnilo1 }}
+          path: w/src/rtl8196e-gateway
+          persist-credentials: false
+
+      # As in release.yml: checked out before the caches, so the restored stamps are newer than the tree.
+      - name: OpenWrt
+        env:
+          OWRT: ${{ steps.pins.outputs.openwrt }}
+        run: |
+          git clone -q https://github.com/openwrt/openwrt.git w/src/openwrt-upstream
+          git clone -q --no-checkout w/src/openwrt-upstream w/openwrt-25.12
+          git -C w/openwrt-25.12 checkout -q "$OWRT"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: w/openwrt-25.12/dl
+          key: dl-${{ steps.pins.outputs.openwrt }}-${{ hashFiles('repo/openwrt/**') }}
+          restore-keys: dl-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: toolchain
+        with:
+          path: |
+            w/openwrt-25.12/staging_dir/host
+            w/openwrt-25.12/staging_dir/toolchain-*
+          key: toolchain-${{ hashFiles('repo/openwrt/build.sh', 'repo/openwrt/patches/**', 'repo/openwrt/n302r.config', 'repo/toolchain/patches/**', 'repo/toolchain/jnilo1.pin') }}
+      - name: The restored host tools and toolchain count as built
+        if: steps.toolchain.outputs.cache-hit == 'true'
+        run: find w/openwrt-25.12/staging_dir -exec touch -h {} +
+
+      - name: Build images (toolchain/Dockerfile, openwrt/Dockerfile)
+        run: |
+          docker build -q -t totolink-lexra-build repo/toolchain
+          docker build -q -t totolink-openwrt-build repo/openwrt
+
+      - name: Build (openwrt/build.sh, KILN=0 RELEASE=1)
+        run: |
+          docker run --rm -e KILN=0 -e RELEASE=1 -e JOBS=$(($(nproc) + 1)) -v "$PWD/w:/w" -v "$PWD/repo:/r" \
+            totolink-openwrt-build bash /r/openwrt/build.sh 2>&1 | tee build.log
+          grep -q '^ISA gate: ' build.log && grep -qx OPENWRT_OK build.log
+
+      - name: Defaults only (no key, host key, seed or password in the rootfs)
+        run: |
+          R=$(ls -d w/openwrt-25.12/build_dir/target-*/root-rtl8196e)
+          bad=$(sudo find "$R/etc/dropbear" "$R/etc/seedrng" -type f 2>/dev/null || true)
+          bad+=$(sudo grep -lE '^\s*option key' "$R/etc/config/wireless" 2>/dev/null || true)
+          bad+=$(sudo grep -lE '^[^:]+:\$' "$R/etc/shadow" || true)
+          [ -z "$bad" ] || { echo "::error::must not ship: $bad"; exit 1; }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image
+          path: |
+            repo/out/openwrt/*cs6c.bin
+            repo/out/openwrt/*.manifest
+          retention-days: 7
+          if-no-files-found: error

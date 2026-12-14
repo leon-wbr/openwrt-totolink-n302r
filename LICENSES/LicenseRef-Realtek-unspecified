@@ -1,0 +1,38 @@
+Valid-License-Identifier: LicenseRef-Realtek-unspecified
+Usage-Guide:
+  Applies to files of Realtek's rtl8192cd driver that carry no licence
+  statement of their own (a copyright line only, or no header at all) and
+  of which no copy with a licence statement was found. Vendor files keep
+  their headers untouched, so put the identifier next to their names in
+  drivers/rtl8192cd/LICENSING instead of into the files:
+    WlanHAL/HalCommon.c LicenseRef-Realtek-unspecified
+License-Text:
+
+Realtek files without a licence statement
+
+This is not a licence. It marks files in drivers/rtl8192cd/ whose terms are not known, and says what is known
+about them.
+
+What is known:
+
+- The files come from Realtek's rtl8192cd Wi-Fi driver, version 1.7, as Realtek shipped it in the Realtek OpenWrt
+  SDK (rtk_openwrt_sdk). This repository took it from the copy in cgoder/openwrt_rtk, commit d237e45.
+- Realtek distributed the SDK as a GPL SDK, and the driver declares itself GPL to the kernel
+  (MODULE_LICENSE("GPL")) and uses the kernel's GPL-only symbols.
+- Other files of the same driver carry a GPL version 2 header, and for many files without one, Realtek
+  published the same file elsewhere with that header (its halmac and phydm libraries, the power sequences, most
+  register tables); drivers/rtl8192cd/LICENSING marks those GPL-2.0-only. The files marked with this identifier
+  have no such copy: some carry only a Realtek copyright line ("All rights reserved" or "All Right Reserved"),
+  some carry no header at all. Among them are the AP-only WlanHAL core (WlanHAL/*.c, WlanHAL/RTL88XX/), the
+  driver's own type, register and logging headers, the Perl helpers, the RTL819x BSP headers in include/, and
+  the register tables that appear nowhere else. Every other public copy of the WlanHAL core found, in the
+  router SDKs of many vendors, has the same "All rights reserved" line and no licence.
+
+What is not known:
+
+- Whether Realtek meant the GPL to cover these files. A kernel module that declares itself GPL suggests it, but
+  that alone doesn't prove it: the files themselves don't say so, and "All rights reserved" says nothing about
+  permission.
+
+No permission beyond what Realtek granted is given here. If Realtek objected, drivers/rtl8192cd/ is the part of
+this repository that would come out.

@@ -1,0 +1,16 @@
+Valid-License-Identifier: LicenseRef-Gladman-AES
+Usage-Guide:
+  Applies to Brian Gladman's Rijndael (AES) implementation of 1999 in
+  drivers/rtl8192cd/1x_kmsm_aes.c. The vendor file keeps its header
+  untouched, so put the identifier next to its name in
+  drivers/rtl8192cd/LICENSING instead of into the file:
+    1x_kmsm_aes.c LicenseRef-Gladman-AES
+License-Text:
+
+The permission notice of Brian Gladman's Rijndael (AES) implementation of 14 January 1999, as it appears in
+drivers/rtl8192cd/1x_kmsm_aes.c:
+
+Copyright in this implementation is held by Dr B R Gladman but I
+hereby give permission for its free direct or derivative use subject
+to acknowledgment of its origin and compliance with any conditions
+that the originators of the algorithm place on its exploitation.

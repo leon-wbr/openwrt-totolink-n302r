@@ -1,0 +1,13 @@
+# Arm before anything else can hang: the kernel header at flash 0x60000 reads xs6c (M5; xr6c before), so a reset (watchdog, panic=10,
+# the deadline, the reset button) lands in the bootloader's TFTP download mode until n302r-para sees an ssh login.
+n302r_arm() {
+	if para arm >/tmp/para.log 2>&1; then
+		echo 1 >/tmp/para.stage
+	else
+		echo "ARM FAILED: no parachute" >>/tmp/para.log
+		echo 0 >/tmp/para.stage
+	fi
+	echo "$(cut -d' ' -f1 /proc/uptime) stage $(cat /tmp/para.stage): preinit" >>/tmp/para.log
+}
+
+boot_hook_add preinit_main n302r_arm

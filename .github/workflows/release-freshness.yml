@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# README's security-update goal: a new image within 14 days of each OpenWrt 25.12 point release. Red when the pin in
+# openwrt/build.sh is 14 or more days behind one; GitHub mails the owner about a failed scheduled run. The metrics
+# table goes to the run's summary. Mondays while the repository is private, daily once it is public: no edit needed.
+# RELEASE.md, "When release-freshness fails", says what to do.
+name: release-freshness
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+    - cron: "17 6 * * 0,2-6"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event.schedule != '17 6 * * 0,2-6' || github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: tools/release_freshness.py
+        run: python3 -I tools/release_freshness.py

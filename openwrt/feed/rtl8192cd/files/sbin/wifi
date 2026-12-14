@@ -1,0 +1,184 @@
+#!/bin/sh
+# Wi-Fi for the RTL8192E on the vendor rtl8192cd driver: wireless extensions and the driver's own WPA-PSK, so no
+# cfg80211, hostapd or netifd wireless handler. /etc/config/wireless (radio0 and the first wifi-iface) becomes
+# `iwpriv wlan0 set_mib` lines, after the RF calibration from the read-only H601 block at boot+0x6000.
+#   wifi [up|reload]   start the driver (built in, M5) or load the module, configure, bring wlan0 up and add it to the wifi-iface's network
+#   wifi down          wlan0 down (the module stays loaded)
+#   wifi status        the last result and iwconfig
+#   wifi mibs          the set_mib lines the config gives, without the key
+#   wifi calib [FILE]  the calibration lines from H601 (FILE: a copy of the boot partition or of all of flash)
+# Fails closed (U6): no open AP, and wlan0 comes up only after get_mib reads back the ssid, the key (compared, never
+# printed) and the WPA settings. Any failure leaves wlan0 down. Each step goes to logger and to the parachute's flash log (n302r-para, else para).
+IF=wlan0
+STATE=${STATE:-/var/run/wifi.state}
+PARA_LOG=${PARA_LOG:-/tmp/para.log}
+KO=${KO:-/lib/modules/$(uname -r)/8192cd.ko}
+START=${START:-/sys/module/8192cd/parameters/start}
+
+get() { uci -q get "wireless.$1"; }
+
+note() {
+	logger -t wifi "$*"
+	if command -v n302r-para >/dev/null; then
+		n302r-para log "wifi: $*"
+	elif [ -f "$PARA_LOG" ]; then
+		echo "wifi: $*" >>"$PARA_LOG"
+		para log >/dev/null 2>&1
+	fi
+}
+
+fail() {
+	ifconfig $IF down 2>/dev/null
+	echo "failed: $*" >"$STATE"
+	note "failed: $*"
+	echo "wifi: $*" >&2
+	exit 1
+}
+
+boot_part() {
+	local n
+	n=$(sed -n 's/^mtd\([0-9]*\): .*"boot"$/\1/p' /proc/mtd)
+	[ -n "$n" ] && echo /dev/mtdblock$n
+}
+
+# struct hw_wlan_setting after H601's header, boardVer and the two NIC addresses (tools/m4_wifi.py has the layout).
+hex() { echo "$h" | cut -c$(($1 * 2 + 1))-$(($1 * 2 + $2 * 2)); }
+
+calib() {
+	local h
+	h=$(hexdump -v -s 24576 -n 172 -e '1/1 "%02x"' "$1")
+	[ "$(hex 0 4)" = 48363031 ] || return 1
+	echo "hwaddr=$(hex 19 6)"
+	set -- pwrlevelCCK_A 67 pwrlevelCCK_B 81 pwrlevelHT40_1S_A 95 pwrlevelHT40_1S_B 109 pwrdiffHT40_2S 123 \
+		pwrdiffHT20 137 pwrdiffOFDM 151 regdomain 165 led_type 167 xcap 168 ther 171
+	while [ $# -gt 8 ]; do echo "$1=$(hex "$2" 14)"; shift 2; done
+	while [ $# -gt 0 ]; do echo "$1=$((0x$(hex "$2" 1)))"; shift 2; done
+}
+
+# iwpriv get_mib prints decimal bytes: text up to the NUL, numbers big-endian; dec gives a string in that form
+bytes() { iwpriv $IF get_mib "$1" 2>/dev/null | sed -n 's/^.*get_mib://p'; }
+text() { local o='' b; for b in $(bytes "$1"); do [ "$b" = 0 ] && break; o="$o$b "; done; echo "$o"; }
+num() { local v='' b; for b in $(bytes "$1"); do v=$(( ${v:-0} * 256 + (b & 255) )); done; echo "$v"; }
+dec() { printf %s "$1" | hexdump -v -e '/1 "%u "'; echo; }
+
+readback() {
+	local k v
+	[ -n "$(bytes ssid)" ] || fail "get_mib doesn't answer (private ioctls?)"
+	[ "$(text ssid)" = "$(dec "$(get @wifi-iface[0].ssid)")" ] || fail "ssid not read back"
+	[ "$(text passphrase)" = "$(dec "$key")" ] || fail "passphrase not read back"
+	for k in encmode psk_enable wpa_cipher wpa2_cipher; do
+		v=$(echo "$set" | sed -n "s/^$k=//p")
+		[ "$(num $k)" = "$v" ] || fail "$k reads back '$(num $k)', not $v"
+	done
+}
+
+mibs() {
+	local ht ch enc ssid psk mask band use40=0 off=0 x=0 port=1 wpa=0 wpa2=0 mac
+	ht=$(get radio0.htmode)
+	case "${ht:-HT20}" in
+	NOHT) band=3 ;;
+	HT20) band=11 ;;
+	HT40) band=11 use40=1 ;;
+	HT40+) band=11 use40=1 off=2 ;;
+	HT40-) band=11 use40=1 off=1 ;;
+	*) echo "htmode $ht is not supported (NOHT, HT20, HT40[+-])" >&2; return 1 ;;
+	esac
+	[ "$(get radio0.legacy_rates)" = 1 ] || band=$((band - 1))
+	ch=$(get radio0.channel)
+	[ "${ch:-auto}" = auto ] && ch=0
+	case "$ch" in *[!0-9]*) echo "channel $ch is not a number or auto" >&2; return 1 ;; esac
+	ssid=$(get @wifi-iface[0].ssid)
+	[ -n "$ssid" ] && [ ${#ssid} -le 32 ] || { echo "ssid must be 1-32 bytes" >&2; return 1; }
+	enc=$(get @wifi-iface[0].encryption)
+	case "${enc:=none}" in
+	none) psk=0 ;;
+	psk2|psk2+*) psk=2 ;;
+	psk|psk+*) psk=1 ;;
+	psk-mixed|psk-mixed+*) psk=3 ;;
+	*) echo "encryption $enc is not supported (none, psk, psk2, psk-mixed)" >&2; return 1 ;;
+	esac
+	case "$enc" in
+	none) mask=0 enc=0 ;;
+	*+tkip+ccmp|*+tkip+aes) mask=10 enc=4 ;;
+	*+tkip) mask=2 enc=2 ;;
+	*) mask=8 enc=4 ;;
+	esac
+	[ $psk = 0 ] || { x=1 port=0; }
+	[ $((psk & 1)) = 0 ] || wpa=$mask
+	[ $((psk & 2)) = 0 ] || wpa2=$mask
+	echo "ssid=$ssid"
+	echo band=$band
+	echo channel=$ch
+	echo use40M=$use40
+	echo 2ndchoffset=$off
+	echo "hiddenAP=$(get @wifi-iface[0].hidden || echo 0)"
+	echo "qos_enable=$(get @wifi-iface[0].wmm || echo 1)"
+	echo opmode=16
+	echo authtype=0
+	echo psk_enable=$psk
+	echo encmode=$enc
+	echo 802_1x=$x
+	echo default_port=$port
+	echo wpa_cipher=$wpa
+	echo wpa2_cipher=$wpa2
+	mac=$(get @wifi-iface[0].macaddr) && echo "hwaddr=$(echo "$mac" | tr -d :)"
+	get radio0.mib | tr ' ' '\n'
+}
+
+up() {
+	local boot cal set key net
+	if [ "$(get radio0.disabled)" = 1 ] || [ "$(get @wifi-iface[0].disabled)" = 1 ]; then
+		ifconfig $IF down 2>/dev/null
+		echo disabled >"$STATE"
+		return 0
+	fi
+	set=$(mibs) || fail "config"
+	key=$(get @wifi-iface[0].key)
+	case "$set" in *psk_enable=0*) fail "encryption none: no open AP" ;; esac
+	[ ${#key} -ge 8 ] && [ ${#key} -le 64 ] || fail "key must be 8-63 characters or 64 hex digits"
+	boot=${BOOT:-$(boot_part)} && cal=$(calib "$boot") || fail "no H601 calibration in the boot partition"
+	if [ -e "$START" ]; then   # M5: built into the kernel, started here
+		note "start 8192cd"
+		echo 1 >"$START" 2>/dev/null || fail "no $IF: the driver didn't start"
+	elif ! lsmod | grep -q '^8192cd '; then
+		note "insmod 8192cd"
+		insmod "$KO" $(get radio0.modparams) || fail "insmod 8192cd"
+	fi
+	ip link show $IF >/dev/null 2>&1 || fail "no $IF after the driver's start"
+	ifconfig $IF down || fail "ifconfig $IF down"
+	while IFS= read -r l; do
+		case "$l" in ''|hwaddr=*) continue ;; esac   # this 8192cd build has no hwaddr MIB (U6 on the unit)
+		iwpriv $IF set_mib "$l" >/dev/null || fail "set_mib ${l%%=*}"
+	done <<-EOF
+	$cal
+	$set
+	EOF
+	iwpriv $IF set_mib "passphrase=$key" >/dev/null || fail "set_mib passphrase"
+	readback
+	# the iface's macaddr, else H601's wlan MAC; without it wlan0 keeps the driver's 00:e0:4c:81:86:86 (U6 on the unit)
+	mac=$(printf '%s\n%s\n' "$cal" "$set" | sed -n 's/^hwaddr=\(..\)\(..\)\(..\)\(..\)\(..\)\(..\)$/\1:\2:\3:\4:\5:\6/p' | tail -n 1)
+	[ -n "$mac" ] && ip link set $IF address "$mac" || fail "set $IF MAC to H601's hwaddr"
+	ifconfig $IF up || fail "ifconfig $IF up"
+	net=$(get @wifi-iface[0].network)
+	ubus call network.interface.${net:=lan} add_device "{\"name\":\"$IF\"}" || fail "add $IF to $net"
+	echo "up: $(get @wifi-iface[0].ssid) on $net" >"$STATE"
+	for _ in 1 2 3 4 5 6 7 8 9 10; do
+		ifconfig $IF | grep -q RUNNING && break
+		sleep 2
+	done
+	if ifconfig $IF | grep -q RUNNING; then
+		note "$IF RUNNING"
+		! command -v n302r-para >/dev/null || n302r-para stage 4 "$IF RUNNING"
+	else
+		note "$IF up but not RUNNING"
+	fi
+}
+
+case "${1:-up}" in
+up|reload) up ;;
+down) ifconfig $IF down 2>/dev/null; echo down >"$STATE" ;;
+status) cat "$STATE" 2>/dev/null || echo "not started"; iwconfig $IF 2>/dev/null ;;
+mibs) mibs ;;
+calib) calib "${2:-$(boot_part)}" ;;
+*) sed -n '5,10p' "$0"; exit 64 ;;
+esac

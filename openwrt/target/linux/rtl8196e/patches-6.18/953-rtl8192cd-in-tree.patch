@@ -1,0 +1,24 @@
+From: N302R <n302r@localhost>
+Subject: [PATCH] net: the vendor rtl8192cd Wi-Fi driver in the kernel (drivers/net/rtl8192cd, from the repo's drivers/)
+
+M5 (docs/openwrt.md): built in, a module's relocations, symbol tables and strings are gone (62.9 KiB of flash); the
+driver still starts only when /sbin/wifi writes /sys/module/8192cd/parameters/start, after the LAN and ssh are up.
+
+--- a/drivers/net/Kconfig
++++ b/drivers/net/Kconfig
+@@ -650,4 +650,8 @@ config NETDEV_LEGACY_INIT
+ 	  Drivers that call netdev_boot_setup_check() should select this
+ 	  symbol, everything else no longer needs it.
+ 
++config RTL8192CD
++	tristate "Realtek rtl8192cd (RTL8192E on the RTL8196E's PCIe lane, wireless extensions)"
++	depends on SOC_RTL8196E && N302R_WEXT
++
+ endif # NETDEVICES
+--- a/drivers/net/Makefile
++++ b/drivers/net/Makefile
+@@ -92,3 +92,4 @@ obj-$(CONFIG_FUJITSU_ES) += fjes/
+ obj-$(CONFIG_USB4_NET) += thunderbolt/
+ obj-$(CONFIG_NETDEVSIM) += netdevsim/
+ obj-$(CONFIG_NET_FAILOVER) += net_failover.o
++obj-$(CONFIG_RTL8192CD) += rtl8192cd/

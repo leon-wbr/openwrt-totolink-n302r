@@ -1,0 +1,11 @@
+#!/bin/sh
+# Before wifi-rtl8192cd's 50- default (radio off): the stock SSID and key from the boot partition (wifi-import). On
+# any refusal Wi-Fi stays off and the reason goes to the log and the flash log; the key is never printed.
+[ -s /etc/config/wireless ] && exit 0
+n=$(sed -n 's/^mtd\([0-9]*\): .*"boot"$/\1/p' /proc/mtd)
+if msg=$(wifi-import /dev/mtdblock${n:-0} /etc/config/wireless 2>&1); then
+	msg="stock SSID and WPA key imported from the boot partition"
+fi
+logger -t wifi-import "$msg"
+! command -v n302r-para >/dev/null || n302r-para log "wifi: import: $msg"
+exit 0

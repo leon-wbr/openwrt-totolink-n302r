@@ -1,0 +1,101 @@
+#!/bin/sh
+# U5's parachute after preinit's `para arm` (docs/u5.md, docs/openwrt.md):
+#   n302r-para run          procd service: disarm on the first ssh login (dropbear's "auth succeeded" in syslog), reboot
+#                           into download mode at DEADLINE s of uptime without one, stages 2/3, the CPU LED, the button
+#   n302r-para stage N MSG  N = 1 armed, 2 LAN up, 3 dropbear up, 4 Wi-Fi up (blinks on the CPU LED)
+#   n302r-para log MSG      a line in /tmp/para.log
+# Both also copy the log and the dmesg/syslog tails to the flash log (`para log`: 0x3f8000 on M5), with every Wi-Fi key filtered out.
+DEADLINE=${DEADLINE:-900}
+LOG=/tmp/para.log
+STAGE=/tmp/para.stage
+PABCD_DAT=0x1800350c
+
+persist() {
+	uci -q show wireless | sed -n "s/^[^=]*\.key='\(.*\)'$/\1/p" >/tmp/para.keys
+	{ cat $LOG; echo ---; dmesg | tail -n 120; echo ---; logread | tail -n 80; } >/tmp/para.flash
+	if [ -s /tmp/para.keys ]; then grep -avF -f /tmp/para.keys /tmp/para.flash >/tmp/para.flash.f; else cp /tmp/para.flash /tmp/para.flash.f; fi
+	para log /tmp/para.flash.f 2>>$LOG
+	rm -f /tmp/para.keys /tmp/para.flash /tmp/para.flash.f
+}
+log() { echo "$(cut -d' ' -f1 /proc/uptime) $*" >>$LOG; persist; }
+stage() { [ "$(cat $STAGE 2>/dev/null)" = 0 ] || echo "$1" >$STAGE; shift; log "stage $(cat $STAGE): $*"; }
+armed() { para status | grep -qE 'x[rs]6c'; }
+
+reg() { devmem "$1" 32 $(( $(devmem "$1") $2 )); }
+led() { if [ "$1" = on ]; then reg $PABCD_DAT '& ~0x40'; else reg $PABCD_DAT '| 0x40'; fi; }
+lexra() { grep -qs rtl8196e /proc/device-tree/compatible; }
+# a sleep without a fork (each busybox fork+exec costs this CPU dearly): a read that times out on a FIFO nobody writes
+pause() { read -r -t "$1" _ <>/tmp/para.fifo; }
+
+# CPU LED (GPIO A6, active low): n flashes of 0.4 s, then 2 s dark; solid on once logged in or if ARM failed
+# A6 the LED (GPIO, output), A5 the button (GPIO, input), set once before blinker and button run: their own
+# read-modify-writes of the shared direction register raced, and the button's undid the LED's output.
+pins() {
+	reg 0x18000040 '| 6'; reg 0x18003500 '& ~0x60'; reg 0x18003508 '& ~0x20 | 0x40'
+}
+
+blinker() {
+	until [ -e /tmp/para.disarmed ]; do
+		n=$(cat $STAGE 2>/dev/null || echo 0)
+		[ -e /tmp/para.button ] && { pause 1; continue; }
+		[ "$n" = 0 ] && break
+		i=0; while [ $i -lt "$n" ]; do led on; sleep 0.4; led off; sleep 0.6; i=$((i + 1)); done
+		pause 2
+	done
+	led on
+}
+
+# reset button (GPIO A5, active low): held 5 s re-arms and reboots into download mode; ignored until seen released.
+# Read every 2 s (a shorter press may go unseen; each read forks devmem), every 0.2 s while held.
+cs() { read -r u _ </proc/uptime; echo "${u%.*}${u#*.}"; }  # uptime in 1/100 s: whole seconds fire at 4.0-5 s
+button() {
+	seen_up= down= boot_down=
+	while :; do
+		if [ $(( $(devmem $PABCD_DAT) & 0x20 )) = 0 ]; then
+			if [ -n "$seen_up" ]; then
+				now=$(cs)
+				[ -n "$down" ] || { down=$now; touch /tmp/para.button; }
+				if [ $((now - down)) -ge 500 ]; then
+					led off; log "button: held 5 s"
+					para arm >>$LOG 2>&1 && { persist; reboot -f; }
+					log "button: para arm failed, no reboot"; down=; seen_up=; boot_down=1
+				fi
+			elif [ -z "$boot_down" ]; then
+				boot_down=1; log "button: down at boot, ignored until released"
+			fi
+		else
+			[ -n "$down" ] && log "button: released after $(( ($(cs) - down) / 100 )) s"
+			seen_up=1 down=; rm -f /tmp/para.button
+		fi
+		if [ -n "$down" ]; then sleep 0.2; else pause 2; fi
+	done
+}
+
+run() {
+	[ -p /tmp/para.fifo ] || mkfifo /tmp/para.fifo
+	lexra && { pins; blinker & button & }
+	log "n302r-para: deadline ${DEADLINE} s"
+	while :; do
+		read -r up _ </proc/uptime; up=${up%.*}
+		if [ ! -e /tmp/para.disarmed ] && logread | grep -q 'auth succeeded'; then
+			para disarm >>$LOG 2>&1 && { touch /tmp/para.disarmed; log DISARMED; }
+		fi
+		[ "$(cat $STAGE)" = 1 ] && ifstatus lan 2>/dev/null | grep -q '"up": true' && stage 2 "lan up"
+		[ "$(cat $STAGE)" = 2 ] && netstat -ltn 2>/dev/null | grep -q ':22 ' && stage 3 "dropbear up"
+		if [ "$up" -ge "$DEADLINE" ] && [ ! -e /tmp/para.disarmed ] && armed; then
+			log "deadline: no ssh login, reboot"
+			reboot -f
+		fi
+		# disarmed, or past the deadline unarmed, with stages 2 and 3 seen (or ARM failed): only the button is left
+		{ [ -e /tmp/para.disarmed ] || [ "$up" -ge "$DEADLINE" ]; } && ! grep -qx '[12]' $STAGE && break
+		pause 5
+	done
+	while :; do wait; pause 3600; done   # procd respawns a service that exits
+}
+
+case "$1" in
+	run) run ;;
+	stage) shift; stage "$@" ;;
+	log) shift; log "$@" ;;
+	*) echo "usage: $0 run | stage N MSG | log MSG" >&2; exit 1 ;;
+esac

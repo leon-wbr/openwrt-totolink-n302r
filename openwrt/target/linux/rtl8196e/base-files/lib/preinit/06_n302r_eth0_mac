@@ -1,0 +1,10 @@
+# eth0 gets H601's nic0Addr (U6) before preinit_ip brings it up: rtl8196e-eth programs the switch's CPU MAC filter
+# at open and refuses a change while running, so netifd can't set it later. br-lan takes the same (board.d).
+. /lib/functions/system.sh
+
+n302r_eth0_mac() {
+	local mac=$(mtd_get_mac_binary boot 0x6007)
+	[ -n "$mac" ] && ip link set eth0 address "$mac"
+}
+
+boot_hook_add preinit_main n302r_eth0_mac

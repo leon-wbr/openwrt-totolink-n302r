@@ -1,0 +1,7 @@
+# The RLX4181 has no cycle counter, so the crng waits minutes for interrupt entropy and dropbear blocks in getrandom
+# (U4). Credit the build's seed on the first boot; later boots credit the seed seedrng saved on the overlay.
+n302r_seedrng() {
+	seedrng -d /etc/seedrng >>/tmp/para.log 2>&1
+}
+
+boot_hook_add preinit_main n302r_seedrng

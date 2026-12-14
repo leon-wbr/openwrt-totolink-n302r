@@ -1,0 +1,17 @@
+--- a/net/wireless/Kconfig
++++ b/net/wireless/Kconfig
+@@ -14,6 +14,14 @@
+ config WEXT_PRIV
+ 	bool
+ 
++config N302R_WEXT
++	bool "Wireless extensions for out-of-tree drivers (N302R rtl8192cd)"
++	select WIRELESS_EXT
++	select WEXT_PRIV
++	help
++	  The vendor rtl8192cd module for the TOTOLINK N302R speaks wireless
++	  extensions and private ioctls only, with no cfg80211.
++
+ config CFG80211
+ 	tristate "cfg80211 - wireless configuration API"
+ 	depends on RFKILL || !RFKILL

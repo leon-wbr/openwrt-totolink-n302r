@@ -1,0 +1,31 @@
+#!/bin/sh /etc/rc.common
+# Wi-Fi comes last and on its own: at boot after wireless.radio0.boot_delay seconds (30), so a driver that hangs or
+# fails can't keep the LAN and ssh from coming up first. Reapplied when /etc/config/wireless or the LAN changes.
+START=99
+USE_PROCD=1
+
+start_service() {
+	procd_open_instance
+	procd_set_param command /bin/sh -c "sleep ${DELAY:-0}; exec /sbin/wifi up"
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+boot() {
+	DELAY=$(uci -q get wireless.radio0.boot_delay || echo 30) start
+}
+
+stop_service() {
+	/sbin/wifi down
+}
+
+reload_service() {
+	stop
+	start
+}
+
+service_triggers() {
+	procd_add_reload_trigger wireless
+	procd_add_reload_interface_trigger "$(uci -q get wireless.@wifi-iface[0].network || echo lan)"
+}

@@ -1,0 +1,242 @@
+# Licences of Realtek's rtl8192cd driver, as each file's own header states them, or, for a file without one,
+# as Realtek's own published copy of the same file states it. The vendor files stay untouched, so their licence
+# is listed here instead of in an SPDX line. Format: <path> <SPDX expression>, paths relative to this directory,
+# * matching within a directory and ** across; the last matching line wins. Our files here (Makefile, build.sh,
+# rtl_compat.*) carry SPDX lines of their own; tools/spdx_check.py checks that every other file is covered by a
+# line below. docs/provenance.md lists the copies each group was matched against.
+
+# No licence statement (a "Copyright (c) Realtek Semiconductor Corp." line only, or no header at all), and no
+# copy of the file with a licence statement found: the AP-only WlanHAL core, the driver's own type, register
+# and logging headers, the Perl helpers, the RTL819x BSP headers, and the register tables Realtek publishes
+# nowhere else. Later sections take out the files that have such a copy.
+WlanHAL/** LicenseRef-Realtek-unspecified
+include/** LicenseRef-Realtek-unspecified
+8192cd_log.h LicenseRef-Realtek-unspecified
+8723b_reg.h LicenseRef-Realtek-unspecified
+8812_reg.h LicenseRef-Realtek-unspecified
+8812_vht_gen.c LicenseRef-Realtek-unspecified
+8812_vht_gen.h LicenseRef-Realtek-unspecified
+Beamforming.c LicenseRef-Realtek-unspecified
+Beamforming.h LicenseRef-Realtek-unspecified
+EdcaTurboCheck.c LicenseRef-Realtek-unspecified
+EdcaTurboCheck.h LicenseRef-Realtek-unspecified
+HalDMOutSrc.c LicenseRef-Realtek-unspecified
+HalPwrSeqCmd.c LicenseRef-Realtek-unspecified
+Wlan_QoSType.h LicenseRef-Realtek-unspecified
+Wlan_TypeDef.h LicenseRef-Realtek-unspecified
+bin2c.pl LicenseRef-Realtek-unspecified
+odm_inc.h LicenseRef-Realtek-unspecified
+rtl_types.h LicenseRef-Realtek-unspecified
+tplmt2h.pl LicenseRef-Realtek-unspecified
+typedef.h LicenseRef-Realtek-unspecified
+
+# Realtek Semiconductor Corp.: the header grants the GPL version 2 ("under the terms of version 2 of the GNU
+# General Public License")
+1x_kmsm_hmac.c GPL-2.0-only
+8188e_reg.h GPL-2.0-only
+8192c_reg.h GPL-2.0-only
+8192cd.h GPL-2.0-only
+8192cd_11h.c GPL-2.0-only
+8192cd_aes.c GPL-2.0-only
+8192cd_br_ext.c GPL-2.0-only
+8192cd_br_ext.h GPL-2.0-only
+8192cd_cfg.h GPL-2.0-only
+8192cd_debug.h GPL-2.0-only
+8192cd_dfs.c GPL-2.0-only
+8192cd_dfs_det.c GPL-2.0-only
+8192cd_dmem.c GPL-2.0-only
+8192cd_dmem.h GPL-2.0-only
+8192cd_eeprom.c GPL-2.0-only
+8192cd_headers.h GPL-2.0-only
+8192cd_host.c GPL-2.0-only
+8192cd_hw.c GPL-2.0-only
+8192cd_hw.h GPL-2.0-only
+8192cd_ioctl.c GPL-2.0-only
+8192cd_led.c GPL-2.0-only
+8192cd_mib.c GPL-2.0-only
+8192cd_mib.h GPL-2.0-only
+8192cd_mp.c GPL-2.0-only
+8192cd_osdep.c GPL-2.0-only
+8192cd_phyreg.h GPL-2.0-only
+8192cd_proc.c GPL-2.0-only
+8192cd_psk.c GPL-2.0-only
+8192cd_psk.h GPL-2.0-only
+8192cd_rx.c GPL-2.0-only
+8192cd_rx.h GPL-2.0-only
+8192cd_security.c GPL-2.0-only
+8192cd_security.h GPL-2.0-only
+8192cd_sme.c GPL-2.0-only
+8192cd_tkip.c GPL-2.0-only
+8192cd_tx.c GPL-2.0-only
+8192cd_tx.h GPL-2.0-only
+8192cd_util.c GPL-2.0-only
+8192cd_util.h GPL-2.0-only
+8192d_reg.h GPL-2.0-only
+8192e_reg.h GPL-2.0-only
+ieee802_mib.h GPL-2.0-only
+phydm/halphyrf_ap.c GPL-2.0-only
+phydm/halphyrf_ap.h GPL-2.0-only
+phydm/mp_precomp.h GPL-2.0-only
+phydm/phydm.c GPL-2.0-only
+phydm/phydm.h GPL-2.0-only
+phydm/phydm_acs.c GPL-2.0-only
+phydm/phydm_acs.h GPL-2.0-only
+phydm/phydm_adaptivity.c GPL-2.0-only
+phydm/phydm_adaptivity.h GPL-2.0-only
+phydm/phydm_antdect.c GPL-2.0-only
+phydm/phydm_antdect.h GPL-2.0-only
+phydm/phydm_antdiv.c GPL-2.0-only
+phydm/phydm_antdiv.h GPL-2.0-only
+phydm/phydm_cfotracking.c GPL-2.0-only
+phydm/phydm_cfotracking.h GPL-2.0-only
+phydm/phydm_debug.c GPL-2.0-only
+phydm/phydm_debug.h GPL-2.0-only
+phydm/phydm_dfs.c GPL-2.0-only
+phydm/phydm_dfs.h GPL-2.0-only
+phydm/phydm_dig.c GPL-2.0-only
+phydm/phydm_dig.h GPL-2.0-only
+phydm/phydm_dynamicbbpowersaving.c GPL-2.0-only
+phydm/phydm_dynamicbbpowersaving.h GPL-2.0-only
+phydm/phydm_dynamictxpower.c GPL-2.0-only
+phydm/phydm_dynamictxpower.h GPL-2.0-only
+phydm/phydm_edcaturbocheck.c GPL-2.0-only
+phydm/phydm_edcaturbocheck.h GPL-2.0-only
+phydm/phydm_features.h GPL-2.0-only
+phydm/phydm_hwconfig.c GPL-2.0-only
+phydm/phydm_hwconfig.h GPL-2.0-only
+phydm/phydm_interface.c GPL-2.0-only
+phydm/phydm_interface.h GPL-2.0-only
+phydm/phydm_iqk.h GPL-2.0-only
+phydm/phydm_kfree.c GPL-2.0-only
+phydm/phydm_kfree.h GPL-2.0-only
+phydm/phydm_noisemonitor.c GPL-2.0-only
+phydm/phydm_noisemonitor.h GPL-2.0-only
+phydm/phydm_pathdiv.c GPL-2.0-only
+phydm/phydm_pathdiv.h GPL-2.0-only
+phydm/phydm_powertracking_ap.c GPL-2.0-only
+phydm/phydm_powertracking_ap.h GPL-2.0-only
+phydm/phydm_pre_define.h GPL-2.0-only
+phydm/phydm_precomp.h GPL-2.0-only
+phydm/phydm_rainfo.c GPL-2.0-only
+phydm/phydm_rainfo.h GPL-2.0-only
+phydm/phydm_reg.h GPL-2.0-only
+phydm/phydm_regdefine11ac.h GPL-2.0-only
+phydm/phydm_regdefine11n.h GPL-2.0-only
+phydm/phydm_types.h GPL-2.0-only
+phydm/rtchnlplan.c GPL-2.0-only
+phydm/rtchnlplan.h GPL-2.0-only
+phydm/rtl8192e/halhwimg8192e_bb.c GPL-2.0-only
+phydm/rtl8192e/halhwimg8192e_bb.h GPL-2.0-only
+phydm/rtl8192e/halhwimg8192e_fw.h GPL-2.0-only
+phydm/rtl8192e/halhwimg8192e_mac.c GPL-2.0-only
+phydm/rtl8192e/halhwimg8192e_mac.h GPL-2.0-only
+phydm/rtl8192e/halhwimg8192e_rf.c GPL-2.0-only
+phydm/rtl8192e/halhwimg8192e_rf.h GPL-2.0-only
+phydm/rtl8192e/halphyrf_8192e_ap.c GPL-2.0-only
+phydm/rtl8192e/halphyrf_8192e_ap.h GPL-2.0-only
+phydm/rtl8192e/phydm_regconfig8192e.c GPL-2.0-only
+phydm/rtl8192e/phydm_regconfig8192e.h GPL-2.0-only
+phydm/rtl8192e/phydm_rtl8192e.c GPL-2.0-only
+phydm/rtl8192e/phydm_rtl8192e.h GPL-2.0-only
+phydm/txbf/phydm_hal_txbf_api.h GPL-2.0-only
+romeperf.c GPL-2.0-only
+romeperf.h GPL-2.0-only
+wifi.h GPL-2.0-only
+
+# Realtek's halmac library (HALMAC_SVN_VER 12089M), no header in this copy. Realtek published halmac under
+# "version 2 of the GNU General Public License": in Linux (staging r8822be, 938a0447f094, 2017) and in its
+# rtl8822bu, rtl88x2bu and rtl8821ce drivers. 42 files are near-identical to such a header-bearing copy; the
+# other 21 are identical to the same files in Realtek's 11974M release (rtl8822bu, rtl8822be), whose later
+# revisions carry that header. The five exceptions after this section have no such copy.
+WlanHAL/HalMac88XX/** GPL-2.0-only
+
+# Realtek's phydm and txbf, no header in this copy. The other phydm files here carry the GPL version 2 header;
+# Realtek published phydm under it in Linux (staging r8822be, 9ce99b04b5b8, 2017) and in its NIC drivers. These
+# are identical to the files in Realtek's 11974M driver release or near-identical to a header-bearing copy.
+phydm/halhwimg.h GPL-2.0-only
+phydm/phydm_adc_sampling.c GPL-2.0-only
+phydm/phydm_adc_sampling.h GPL-2.0-only
+phydm/phydm_beamforming.c GPL-2.0-only
+phydm/phydm_beamforming.h GPL-2.0-only
+phydm/phydm_ccx.c GPL-2.0-only
+phydm/phydm_ccx.h GPL-2.0-only
+phydm/rtl8192e/hal8192ereg.h GPL-2.0-only
+phydm/rtl8192e/version_rtl8192e.h GPL-2.0-only
+phydm/txbf/halcomtxbf.c GPL-2.0-only
+phydm/txbf/halcomtxbf.h GPL-2.0-only
+phydm/txbf/haltxbf8192e.c GPL-2.0-only
+phydm/txbf/haltxbf8192e.h GPL-2.0-only
+phydm/txbf/haltxbfinterface.c GPL-2.0-only
+phydm/txbf/haltxbfinterface.h GPL-2.0-only
+phydm/txbf/haltxbfjaguar.c GPL-2.0-only
+phydm/txbf/haltxbfjaguar.h GPL-2.0-only
+phydm/txbf/phydm_hal_txbf_api.c GPL-2.0-only
+
+# No header, but near-identical to a file Realtek publishes with the GPL version 2 header: halmac's
+# halmac_reg2.h and halmac_bit2.h under another name, phydm.h's status codes, and the power sequences of
+# Realtek's NIC drivers (HalPwrSeqCmd.h, Hal8192EPwrSeq.h/.c)
+HalPwrSeqCmd.h GPL-2.0-only
+WlanHAL/HalHeader/HalComBit.h GPL-2.0-only
+WlanHAL/HalHeader/HalComReg.h GPL-2.0-only
+WlanHAL/Include/StatusCode.h GPL-2.0-only
+WlanHAL/RTL88XX/Hal88XXPwrSeqCmd.h GPL-2.0-only
+WlanHAL/RTL88XX/RTL8192E/Hal8192EPwrSeqCmd.c GPL-2.0-only
+WlanHAL/RTL88XX/RTL8192E/Hal8192EPwrSeqCmd.h GPL-2.0-only
+
+# Register tables: at least 85 % of their address and value pairs are in a GPL version 2 array of Realtek's,
+# phydm/rtl8192e/halhwimg8192e_*.c here or rtlwifi/rtl8192ee/table.c in Linux
+WlanHAL/Data/8192E/AGC_TAB_8192ES.txt GPL-2.0-only
+WlanHAL/Data/8192E/AGC_TAB_8192E_extlna_type1.txt GPL-2.0-only
+WlanHAL/Data/8192E/MAC_REG_8192Emp.txt GPL-2.0-only
+WlanHAL/Data/8192E/PHY_REG_8192E.txt GPL-2.0-only
+WlanHAL/Data/8192E/PHY_REG_8192ES_extlna.txt GPL-2.0-only
+WlanHAL/Data/8192E/PHY_REG_8192E_extlna.txt GPL-2.0-only
+WlanHAL/Data/8192E/PHY_REG_8192E_extpa.txt GPL-2.0-only
+WlanHAL/Data/8192E/PHY_REG_8192E_hp.txt GPL-2.0-only
+WlanHAL/Data/8192E/PHY_REG_8192Emp.txt GPL-2.0-only
+WlanHAL/Data/8192E/RadioA_8192ES.txt GPL-2.0-only
+WlanHAL/Data/8192E/RadioA_8192ES_extlna.txt GPL-2.0-only
+WlanHAL/Data/8192E/RadioA_8192E_extlna.txt GPL-2.0-only
+WlanHAL/Data/8192E/RadioA_8192E_extpa.txt GPL-2.0-only
+WlanHAL/Data/8192E/RadioA_8192E_hp.txt GPL-2.0-only
+WlanHAL/Data/8192E/RadioA_8192Emp.txt GPL-2.0-only
+WlanHAL/Data/8192E/RadioA_8192EmpA.txt GPL-2.0-only
+WlanHAL/Data/8192E/RadioB_8192ES.txt GPL-2.0-only
+WlanHAL/Data/8192E/RadioB_8192ES_extlna.txt GPL-2.0-only
+WlanHAL/Data/8192E/RadioB_8192E_extlna.txt GPL-2.0-only
+WlanHAL/Data/8192E/RadioB_8192E_extpa.txt GPL-2.0-only
+WlanHAL/Data/8192E/RadioB_8192E_hp.txt GPL-2.0-only
+WlanHAL/Data/8192E/RadioB_8192Emp.txt GPL-2.0-only
+WlanHAL/Data/8192E/RadioB_8192EmpA.txt GPL-2.0-only
+
+# halmac files adapted for the AP driver or from Realtek's test program, with no public copy close enough
+WlanHAL/HalMac88XX/halmac_2_platform.h LicenseRef-Realtek-unspecified
+WlanHAL/HalMac88XX/halmac_2_platform_temp.h LicenseRef-Realtek-unspecified
+WlanHAL/HalMac88XX/halmac_hw_cfg.h LicenseRef-Realtek-unspecified
+WlanHAL/HalMac88XX/halmisc_bb_rf_bit.h LicenseRef-Realtek-unspecified
+WlanHAL/HalMac88XX/halmisc_bb_rf_reg.h LicenseRef-Realtek-unspecified
+
+# The Wi-Fi firmware, as binaries and, in a file with a GPL version 2 header, as C arrays: not the firmware in
+# linux-firmware (see WlanHAL/Data/8192E/FIRMWARE.md)
+WlanHAL/Data/8192E/*.bin LicenseRef-Realtek-firmware
+phydm/rtl8192e/halhwimg8192e_fw.c GPL-2.0-only AND LicenseRef-Realtek-firmware
+
+# hostapd's SHA-256, Copyright (c) 2003-2007 Jouni Malinen: the GPL version 2, or "BSD license" without
+# saying which
+sha256.c GPL-2.0-only
+sha256.h GPL-2.0-only
+
+# RSA Data Security, Inc.'s MD5, Copyright (C) 1991-1992
+1x_md5c.c RSA-MD
+1x_md5c.h RSA-MD
+
+# Eric Young's RC4, Copyright (C) 1995-1998
+1x_rc4.c SSLeay-standalone
+1x_rc4.h SSLeay-standalone
+
+# Brian Gladman's Rijndael (AES), 1999
+1x_kmsm_aes.c LicenseRef-Gladman-AES
+
+# Ours (COPYING): this listing and the note on the firmware
+LICENSING GPL-2.0-only
+WlanHAL/Data/8192E/FIRMWARE.md GPL-2.0-only

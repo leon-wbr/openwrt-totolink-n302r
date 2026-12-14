@@ -1,0 +1,15 @@
+# Files outside drivers/rtl8192cd/ whose licence isn't in an SPDX line of their own, for tools/spdx_check.py.
+# Format: <path> <SPDX expression>, * matching within a directory and ** across; the last matching line wins.
+
+# Ours (COPYING), copied onto the router's flash byte for byte, so no header
+openwrt/feed/*/files/** GPL-2.0-only
+openwrt/target/linux/*/base-files/** GPL-2.0-only
+openwrt/kiln/network.wireless GPL-2.0-only
+
+# Patches: the licence of the project they patch
+openwrt/patches/*.patch GPL-2.0-only
+openwrt/target/linux/*/patches-*/*.patch GPL-2.0-only
+toolchain/kernel/patches/*.patch GPL-2.0-only
+emu/qemu/*.patch GPL-2.0-or-later
+toolchain/patches/gcc/** GPL-3.0-or-later
+toolchain/patches/musl/** MIT

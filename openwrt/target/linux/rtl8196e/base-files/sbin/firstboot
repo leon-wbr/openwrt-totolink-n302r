@@ -1,0 +1,4 @@
+#!/bin/sh
+# base-files' firstboot with -r: factoryreset reboots by itself. On this image a plain reset leaves every path under /etc
+# ESTALE until the next boot, so nothing can exec afterwards, `reboot` included (docs/openwrt.md "Factory reset").
+exec /sbin/factoryreset -r "$@"

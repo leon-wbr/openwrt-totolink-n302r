@@ -1,0 +1,16 @@
+[ -s /etc/config/wireless ] && exit 0
+uci -q batch <<-EOT
+	set wireless.radio0=wifi-device
+	set wireless.radio0.type=rtl8192cd
+	set wireless.radio0.band=2g
+	set wireless.radio0.channel=auto
+	set wireless.radio0.htmode=HT20
+	set wireless.radio0.disabled=1
+	set wireless.default_radio0=wifi-iface
+	set wireless.default_radio0.device=radio0
+	set wireless.default_radio0.network=lan
+	set wireless.default_radio0.mode=ap
+	set wireless.default_radio0.ssid=OpenWrt
+	set wireless.default_radio0.encryption=none
+	commit wireless
+EOT

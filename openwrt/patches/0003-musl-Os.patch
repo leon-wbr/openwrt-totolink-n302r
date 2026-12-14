@@ -1,0 +1,22 @@
+M5 (docs/openwrt.md): musl at -Os like the rest of the image, not --enable-optimize's -O2 with -O3 for internal/,
+malloc/ and string/: 41,152 B less squashfs in the space plan, slower string and malloc paths.
+
+--- a/toolchain/musl/common.mk
++++ b/toolchain/musl/common.mk
+@@ -27,7 +27,6 @@ HOST_BUILD_DIR:=$(BUILD_DIR_TOOLCHAIN)/$(PKG_NAME)-$(PKG_VERSION)
+ include $(INCLUDE_DIR)/host-build.mk
+ include $(INCLUDE_DIR)/hardening.mk
+ 
+-TARGET_CFLAGS:= $(filter-out -O%,$(TARGET_CFLAGS))
+ TARGET_CFLAGS+= $(if $(CONFIG_MUSL_DISABLE_CRYPT_SIZE_HACK),,-DCRYPT_SIZE_HACK)
+ 
+ MUSL_CONFIGURE:= \
+@@ -40,7 +39,7 @@ MUSL_CONFIGURE:= \
+ 		--target=$(REAL_GNU_TARGET_NAME) \
+ 		--disable-gcc-wrapper \
+ 		--enable-debug \
+-		--enable-optimize
++		--disable-optimize
+ 
+ define Host/Configure
+ 	ln -snf $(PKG_NAME)-$(PKG_VERSION) $(BUILD_DIR_TOOLCHAIN)/$(PKG_NAME)

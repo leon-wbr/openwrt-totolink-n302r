@@ -1,0 +1,22 @@
+--- a/include/target.mk
++++ b/include/target.mk
+@@ -236,6 +236,7 @@
+     CPU_CFLAGS_24kc = -mips32r2 -mtune=24kc
+     CPU_CFLAGS_74kc = -mips32r2 -mtune=74kc
+     CPU_CFLAGS_octeonplus = -march=octeon+ -mabi=64
++    CPU_CFLAGS_lx4380 = -march=lx4380
+   endif
+   ifeq ($(ARCH),i386)
+     CPU_TYPE ?= pentium-mmx
+--- a/rules.mk
++++ b/rules.mk
+@@ -124,6 +124,9 @@
+ ifneq ($(filter -march=armv%,$(TARGET_OPTIMIZATION)),)
+   GCC_ARCH:=$(patsubst -march=%,%,$(filter -march=armv%,$(TARGET_OPTIMIZATION)))
+ endif
++ifneq ($(filter -march=lx4380,$(TARGET_OPTIMIZATION)),)
++  GCC_ARCH:=lx4380
++endif
+ ifdef CONFIG_HAS_SPE_FPU
+   TARGET_SUFFIX:=$(TARGET_SUFFIX)spe
+ endif

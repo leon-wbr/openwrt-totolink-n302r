@@ -1,0 +1,58 @@
+M5 (docs/openwrt.md): LTO and gc-sections for the daemons that lack them (ubus and netifd have LTO already): 5,784 B
+less squashfs in the space plan.
+
+--- a/package/network/services/odhcpd/Makefile
++++ b/package/network/services/odhcpd/Makefile
+@@ -21,6 +21,8 @@
+ 
+ PKG_ASLR_PIE_REGULAR:=1
+ 
++PKG_BUILD_FLAGS:=lto gc-sections
++
+ include $(INCLUDE_DIR)/package.mk
+ include $(INCLUDE_DIR)/cmake.mk
+ 
+--- a/package/network/ipv6/odhcp6c/Makefile
++++ b/package/network/ipv6/odhcp6c/Makefile
+@@ -19,6 +19,8 @@
+ PKG_MAINTAINER:=Álvaro Fernández Rojas <noltari@gmail.com>
+ PKG_LICENSE:=GPL-2.0
+ 
++PKG_BUILD_FLAGS:=lto gc-sections
++
+ include $(INCLUDE_DIR)/package.mk
+ include $(INCLUDE_DIR)/cmake.mk
+ 
+--- a/package/system/rpcd/Makefile
++++ b/package/system/rpcd/Makefile
+@@ -22,6 +22,8 @@
+ 
+ PKG_ASLR_PIE_REGULAR:=1
+ 
++PKG_BUILD_FLAGS:=lto gc-sections
++
+ include $(INCLUDE_DIR)/package.mk
+ include $(INCLUDE_DIR)/cmake.mk
+ 
+--- a/package/system/ubus/Makefile
++++ b/package/system/ubus/Makefile
+@@ -16,7 +16,7 @@
+ PKG_LICENSE_FILES:=
+ PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
+ 
+-PKG_BUILD_FLAGS:=lto
++PKG_BUILD_FLAGS:=lto gc-sections
+ PKG_ASLR_PIE_REGULAR:=1
+ 
+ include $(INCLUDE_DIR)/package.mk
+--- a/package/network/config/netifd/Makefile
++++ b/package/network/config/netifd/Makefile
+@@ -13,7 +13,7 @@
+ PKG_LICENSE:=GPL-2.0
+ PKG_LICENSE_FILES:=
+ 
+-PKG_BUILD_FLAGS:=lto
++PKG_BUILD_FLAGS:=lto gc-sections
+ 
+ include $(INCLUDE_DIR)/package.mk
+ include $(INCLUDE_DIR)/cmake.mk

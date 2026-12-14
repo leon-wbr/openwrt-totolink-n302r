@@ -1,0 +1,14 @@
+out/
+__pycache__/
+# never commit firmware, dumps, config backups or captures (they hold credentials)
+*.bin
+*.web
+*.dat
+*.img
+*.squashfs
+*.sqfs
+*.pcap
+*.bz2
+backup/
+# except the Wi-Fi chip's firmware, which the driver compiles in
+!drivers/rtl8192cd/WlanHAL/Data/8192E/*.bin

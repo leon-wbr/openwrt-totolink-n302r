@@ -1,0 +1,13 @@
+# rootfs_data is the stock web pages' region (0x10000-0x60000, dts): neither the stock web upgrade nor the
+# bootloader's TFTP writes it, so after an install it still holds stock's w6cg section. Mark it for fstools, which
+# then formats the jffs2 overlay at the end of this first boot (until then the overlay is tmpfs).
+n302r_rootfs_data() {
+	local n
+	n=$(sed -n 's/^mtd\([0-9]*\): .*"rootfs_data"$/\1/p' /proc/mtd)
+	[ -n "$n" ] && [ "$(head -c 4 /dev/mtdblock$n)" = w6cg ] || return 0
+	printf '\336\255\300\336' > /tmp/deadc0de
+	mtd -q erase rootfs_data && mtd -q write /tmp/deadc0de rootfs_data && echo "- rootfs_data: stock pages replaced by deadc0de -"
+	rm -f /tmp/deadc0de
+}
+
+boot_hook_add preinit_main n302r_rootfs_data

@@ -1,0 +1,3 @@
+kiln https://github.com/leon-wbr/kiln ecc90b7800ecad11070c350a56bfd04bddf16c99
+packages https://github.com/openwrt/packages 40286ea3956f78b151b33fe030e9ca6397ebae54
+luci https://github.com/openwrt/luci a82301f7a96de8fa1e0ec120e63d83d0657477dc

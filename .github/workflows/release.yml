@@ -1,0 +1,194 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Builds the kiln image (M5 + kiln, KILN=1) of a release tag the way openwrt/image.sh does, in the repo's Docker build
+# images, from pinned sources only, and puts it on a draft GitHub release. RELEASE.md is the checklist around it.
+# Never on pushes or PRs: a cold run takes about 2.5 hours of runner time. The emulator tests stay local (reeve heavy).
+# Secret: KILN_DEPLOY_KEY, a read-only deploy key for kiln's repository while it is private (RELEASE.md says how to make it).
+name: release
+
+on:
+  push:
+    tags: ["v*", "*-n302r.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: An existing tag to build, e.g. 25.12.0-n302r.1
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+          path: repo
+          persist-credentials: false
+
+      - name: Pins
+        id: pins
+        working-directory: repo
+        run: |
+          test -f openwrt/kiln/feed.sh || { echo "::error::$TAG has no openwrt/kiln/feed.sh, so no kiln image to build"; exit 1; }
+          while read -r name url sha; do
+            echo "$name=$sha" && echo "${name}_repo=${url#https://github.com/}"
+          done < openwrt/kiln/pins >> "$GITHUB_OUTPUT"
+          read -r url sha < toolchain/jnilo1.pin
+          echo "jnilo1=$sha" >> "$GITHUB_OUTPUT" && echo "jnilo1_repo=${url#https://github.com/}" >> "$GITHUB_OUTPUT"
+          owrt=$(sed -nE 's/.*[[:space:]]OWRT=([0-9a-f]{40}) OWRT_MAIN=([0-9a-f]{40}).*/\1 \2/p' openwrt/build.sh)
+          read -r base main <<< "$owrt"
+          test -n "$main" && echo "openwrt=$base" >> "$GITHUB_OUTPUT" && echo "openwrt_main=$main" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.pins.outputs.kiln_repo }}
+          ref: ${{ steps.pins.outputs.kiln }}
+          ssh-key: ${{ secrets.KILN_DEPLOY_KEY }}
+          path: kiln
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.pins.outputs.packages_repo }}
+          ref: ${{ steps.pins.outputs.packages }}
+          path: packages
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.pins.outputs.luci_repo }}
+          ref: ${{ steps.pins.outputs.luci }}
+          path: luci
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.pins.outputs.jnilo1_repo }}
+          ref: ${{ steps.pins.outputs.jnilo1 }}
+          path: w/src/rtl8196e-gateway
+          persist-credentials: false
+
+      # build.sh takes 25.12 and main's kernel parts from /w/src/openwrt-upstream. Checked out here, before the caches,
+      # so the restored stamps are newer than the tree and OpenWrt keeps the cached host tools and toolchain.
+      - name: OpenWrt
+        env:
+          OWRT: ${{ steps.pins.outputs.openwrt }}
+        run: |
+          git clone -q https://github.com/openwrt/openwrt.git w/src/openwrt-upstream
+          git clone -q --no-checkout w/src/openwrt-upstream w/openwrt-25.12
+          git -C w/openwrt-25.12 checkout -q "$OWRT"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: w/openwrt-25.12/dl
+          key: dl-${{ steps.pins.outputs.openwrt }}-${{ hashFiles('repo/openwrt/**') }}
+          restore-keys: dl-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: toolchain
+        with:
+          path: |
+            w/openwrt-25.12/staging_dir/host
+            w/openwrt-25.12/staging_dir/toolchain-*
+          key: toolchain-${{ hashFiles('repo/openwrt/build.sh', 'repo/openwrt/patches/**', 'repo/openwrt/n302r.config', 'repo/toolchain/patches/**', 'repo/toolchain/jnilo1.pin') }}
+      - name: The restored host tools and toolchain count as built
+        if: steps.toolchain.outputs.cache-hit == 'true'
+        run: find w/openwrt-25.12/staging_dir -exec touch -h {} +
+
+      - name: Build images (toolchain/Dockerfile, openwrt/Dockerfile)
+        run: |
+          docker build -q -t totolink-lexra-build repo/toolchain
+          docker build -q -t totolink-openwrt-build repo/openwrt
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: kiln/package.json
+      - name: Kiln feed (openwrt/kiln/feed.sh)
+        run: |
+          pnpm --dir kiln install --frozen-lockfile
+          (cd kiln && scripts/fetch-luci.sh)
+          repo/openwrt/kiln/feed.sh "$PWD/kiln" "$PWD/packages" "$PWD/luci"
+
+      # As toolchain/indocker.sh runs it, without reeve. build.sh ends with tools/webimg.py's layout check and the ISA gate.
+      - name: Build (openwrt/build.sh, KILN=1 RELEASE=1)
+        run: |
+          docker run --rm -e KILN=1 -e RELEASE=1 -e JOBS=$(($(nproc) + 1)) -v "$PWD/w:/w" -v "$PWD/repo:/r" \
+            totolink-openwrt-build bash /r/openwrt/build.sh 2>&1 | tee build.log
+          grep -q '^ISA gate: ' build.log && grep -qx OPENWRT_OK build.log
+
+      - name: Defaults only (no key, host key, seed or password in the rootfs)
+        run: |
+          R=$(ls -d w/openwrt-25.12/build_dir/target-*/root-rtl8196e)
+          bad=$(sudo find "$R/etc/dropbear" "$R/etc/seedrng" -type f 2>/dev/null || true)
+          bad+=$(sudo grep -lE '^\s*option key' "$R/etc/config/wireless" 2>/dev/null || true)
+          bad+=$(sudo grep -lE '^[^:]+:\$' "$R/etc/shadow" || true)
+          [ -z "$bad" ] || { echo "::error::must not ship: $bad"; exit 1; }
+
+      - name: Release files
+        env:
+          P: ${{ toJSON(steps.pins.outputs) }}
+        run: |
+          mkdir -p release/assets
+          cp repo/out/openwrt-kiln/*cs6c.bin repo/out/openwrt-kiln/*.manifest release/assets/
+          jq -r --arg self "$(git -C repo rev-parse HEAD)" '"openwrt-totolink-n302r \($self)",
+            "openwrt-25.12 \(.openwrt)", "openwrt main (kernel parts) \(.openwrt_main)",
+            "jnilo1/rtl8196e-gateway \(.jnilo1)", "kiln \(.kiln)", "packages-25.12 \(.packages)", "luci-25.12 \(.luci)"' \
+            <<< "$P" > release/assets/sources.txt
+          (cd release/assets && sha256sum -- * > sha256sums)
+          {
+            echo "Draft built by the release workflow from \`$TAG\` (run $GITHUB_RUN_ID). Check it against RELEASE.md before publishing."
+            echo
+            echo "OpenWrt 25.12 with the kiln web UI for the TOTOLINK N302R Plus **V3** only. Install over TFTP from the bootloader's download mode: docs/openwrt.md."
+            echo "Defaults only: no Wi-Fi key, no password, no ssh key."
+            echo
+            echo '```'
+            sed -n '/ISA gate/p;/free before the flash log/p' build.log
+            cat release/assets/sha256sums release/assets/sources.txt
+            echo '```'
+          } > release/notes.md
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release
+          retention-days: 7
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then
+            gh release upload "$TAG" release/assets/* --clobber
+          else
+            gh release create "$TAG" release/assets/* --draft --verify-tag --title "$TAG" --notes-file release/notes.md
+          fi

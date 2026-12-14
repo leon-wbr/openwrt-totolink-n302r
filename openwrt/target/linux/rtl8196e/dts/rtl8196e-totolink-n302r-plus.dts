@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// OpenWrt on the N302R Plus (M5, docs/openwrt.md): the U5/U6 board (toolchain/kernel/dts, copied in as the -u5.dtsi by
+// openwrt/build.sh) with procd as init and the cs6c layout. The bootloader boots one cs6c section at 0x60000, the zboot
+// kernel and the squashfs back to back (mtdsplit_cs6c splits it into kernel and rootfs); it may run up to the
+// parachute's flash log in the last 32 KiB of flash, over the stock flatfs. The jffs2 overlay (rootfs_data) stays in
+// the stock web pages' region, 0x10000-0x60000 (5 x 64 KiB), which no install writes.
+#include "rtl8196e-totolink-n302r-plus-u5.dtsi"
+
+/ {
+	chosen {
+		bootargs = "console=ttyS0,38400 rootfstype=squashfs panic=10";
+	};
+};
+
+&spi0 {
+	flash@0 {
+		partitions {
+			partition@10000 {
+				label = "rootfs_data";
+				/delete-property/ read-only;
+			};
+
+			/delete-node/ partition@60000;
+			/delete-node/ partition@181000;
+
+			/* cs6c header + zboot + squashfs, then free space, then para's flash log (0x3f8000) */
+			partition@60000 {
+				label = "firmware";
+				reg = <0x060000 0x3a0000>;
+				compatible = "realtek,cs6c";
+			};
+		};
+	};
+};

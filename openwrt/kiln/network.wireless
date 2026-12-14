@@ -1,0 +1,38 @@
+#!/usr/bin/ucode
+// rpcd exec plugin: netifd's `network.wireless status` for the N302R image, whose /sbin/wifi drives the vendor
+// rtl8192cd driver without netifd's wireless handler, so netifd never registers network.wireless and LuCI's
+// getWirelessDevices (Wireless pages, Overview, Kiln's Dashboard and Wireless) finds no radio. /sbin/wifi
+// configures radio0's first wifi-iface as wlan0; later wifi-ifaces are reported down, without an ifname.
+// Install as /usr/libexec/rpcd/network.wireless (0755); needs ucode-mod-uci and ucode-mod-fs.
+import { cursor } from 'uci';
+import { readfile } from 'fs';
+
+if (ARGV[0] == 'list') {
+	print('{"status":{"device":"String"}}');
+	exit(0);
+}
+let a = json(readfile('/dev/stdin') || '{}'), u = cursor(), R = {}, first = {};
+const conf = (s) => filter(keys(s), k => substr(k, 0, 1) != '.');
+const up = (dev) => (hex(trim(readfile(`/sys/class/net/${dev}/flags`) ?? '0')) & 1) == 1;
+u.foreach('wireless', 'wifi-device', (d) => {
+	let c = {};
+	for (let k in conf(d)) c[k] = d[k];
+	R[d['.name']] = { up: false, pending: false, autostart: true, disabled: d.disabled == '1', retry_setup_failed: false, config: c, interfaces: [] };
+});
+u.foreach('wireless', 'wifi-iface', (i) => {
+	let r = R[i.device];
+	if (!r) return;
+	let c = {}, o = { section: i['.name'], config: c, vlans: [], stations: [] };
+	for (let k in conf(i)) c[k] = k == 'network' ? split(i[k], ' ') : i[k];
+	if (!first[i.device] && !r.disabled && i.disabled != '1' && up('wlan0')) {
+		o.ifname = 'wlan0';
+		r.up = true;
+	}
+	first[i.device] = true;
+	push(r.interfaces, o);
+});
+if (a.device && !R[a.device]) {
+	print('{"__ubus_status":4}');
+	exit(0);
+}
+printf('%J', a.device ? { [a.device]: R[a.device] } : R);

@@ -1,0 +1,14 @@
+# gitleaks' default rules, minus the known generic-api-key false positives: struct fields in Realtek's driver and a hex charset
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "rtl8192cd: struct field assignments"
+targetRules = ["generic-api-key"]
+paths = ['''^drivers/rtl8192cd/''']
+
+[[allowlists]]
+description = "wifi-import.c: the hex charset of a key check"
+targetRules = ["generic-api-key"]
+regexTarget = "line"
+regexes = ['''strspn\(key, "0123456789abcdefABCDEF"\)''']

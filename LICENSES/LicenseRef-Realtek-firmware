@@ -1,0 +1,33 @@
+Valid-License-Identifier: LicenseRef-Realtek-firmware
+Usage-Guide:
+  Applies to the RTL8192E Wi-Fi firmware shipped with Realtek's rtl8192cd
+  driver, as binaries and as C arrays. The vendor files stay untouched, so
+  put the identifier next to their names in drivers/rtl8192cd/LICENSING
+  instead of into the files:
+    WlanHAL/Data/8192E/*.bin LicenseRef-Realtek-firmware
+License-Text:
+
+Realtek RTL8192E firmware without a licence statement
+
+This is not a licence. It marks the Wi-Fi firmware in drivers/rtl8192cd/, whose terms are not known, and says
+what is known about it.
+
+What is known:
+
+- WlanHAL/Data/8192E/rtl8192Efw.bin, rtl8192EfwMP.bin and rtl8192ESfwMP.bin, and the arrays
+  Array_MP_8192E_FW_AP, _AP_PCIE, _NIC and _WoWLAN in phydm/rtl8192e/halhwimg8192e_fw.c, are Realtek's RTL8192E
+  firmware: binaries without source, redistributed as shipped in Realtek's OpenWrt SDK with driver version 1.7.
+  They carry no licence statement of their own. The C file holding the arrays has a GPL version 2 header, but
+  that header does not make a binary without source GPL software.
+- They are not the firmware in linux-firmware. Its rtlwifi/rtl8192eu_nic.bin (rtl8192eefw.bin links to it),
+  rtl8192eu_wowlan.bin and rtl8192eu_ap_wowlan.bin are versions 35.7, 35.7 and 18.0, under Realtek's
+  redistribution licence, LICENCE.rtlwifi_firmware.txt. The files here are versions 0.0, 31.0 and 25.0, and the
+  arrays version 29.0. No sha256 sum matches, and at most 8 % of their code, in 64-byte blocks, turns up in
+  linux-firmware or in the firmware arrays of Realtek's rtl8192eu driver (checked 14 Dec 2026).
+
+What is not known:
+
+- Whether Realtek allows redistribution of this firmware outside its SDK. Realtek's licence for the
+  linux-firmware RTL8192E files covers those files only.
+
+No permission beyond what Realtek granted is given here. If Realtek objected, these files would come out.

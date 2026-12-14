@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# PR checks for the public repository: host tests, licences (SPDX) and the leak guard on every PR and push to main.
+# Does nothing while the repository is private (Actions there is for essentials only). image.yml builds the image.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  host-tests:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Host tests (the ones that need a flash backup skip)
+        run: python3 -I -m unittest discover -s tests -t .
+
+  licences:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Every SPDX identifier is in LICENSES/, every file of ours and of the driver states a licence
+        run: python3 -I tools/spdx_check.py
+
+  leaks:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Commits to check
+        id: range
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null; then echo "range=$BASE..$HEAD"; else echo "range=$HEAD"; fi >> "$GITHUB_OUTPUT"
+      - name: gitleaks
+        env:
+          V: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          RANGE: ${{ steps.range.outputs.range }}
+        run: |
+          curl -sSfL -o /tmp/gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v$V/gitleaks_${V}_linux_x64.tar.gz"
+          echo "$SHA256  /tmp/gitleaks.tgz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+          /tmp/gitleaks git . --redact --no-banner -c .gitleaks.toml --log-opts="$RANGE"
+      - name: Leak guard on the tree (the unit's MACs, home LAN addresses, home paths, binaries)
+        run: python3 -I tools/leak_guard.py
+      - name: Leak guard on the lines each commit adds
+        env:
+          RANGE: ${{ steps.range.outputs.range }}
+        run: git log -p --format= "$RANGE" | { grep '^+' || true; } | python3 -I tools/leak_guard.py -

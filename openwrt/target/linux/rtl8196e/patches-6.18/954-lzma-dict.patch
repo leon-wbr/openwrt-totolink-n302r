@@ -1,0 +1,18 @@
+M5 (docs/openwrt.md): the kernel's LZMA with an 8 MiB dictionary (OpenWrt's -d20 is 1 MiB, less than vmlinux.bin)
+and lc3: 12,130 B smaller on M3's kernel. zboot decompresses into the load address, so the dictionary costs no RAM;
+lc3 lp2 takes 48 KiB of probabilities from its 4 MiB heap.
+--- a/scripts/Makefile.lib
++++ b/scripts/Makefile.lib
+@@ -348,10 +348,10 @@ quiet_cmd_bzip2_with_size = BZIP2   $@
+ # ---------------------------------------------------------------------------
+ 
+ quiet_cmd_lzma = LZMA    $@
+-      cmd_lzma = cat $(real-prereqs) | $(LZMA) e -d20 -lc1 -lp2 -pb2 -eos -si -so > $@
++      cmd_lzma = cat $(real-prereqs) | $(LZMA) e -d23 -lc3 -lp2 -pb2 -fb273 -mc1000 -eos -si -so > $@
+ 
+ quiet_cmd_lzma_with_size = LZMA    $@
+-      cmd_lzma_with_size = { cat $(real-prereqs) | $(LZMA) e -d20 -lc1 -lp2 -pb2 -eos -si -so; $(size_append); } > $@
++      cmd_lzma_with_size = { cat $(real-prereqs) | $(LZMA) e -d23 -lc3 -lp2 -pb2 -fb273 -mc1000 -eos -si -so; $(size_append); } > $@
+ 
+ quiet_cmd_lzo = LZO     $@
+       cmd_lzo = cat $(real-prereqs) | $(KLZOP) -9 > $@

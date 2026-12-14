@@ -1,0 +1,11 @@
+#!/bin/sh
+# Root is key-only as shipped: OpenWrt's dropbear (patch 600) lets root in with an empty password, so root gets one
+# that never matches. Once the owner runs passwd, a password login works too (RootPasswordAuth on) and disarms like a key.
+# The serial console still logs in by itself (login.sh asks only with system.ttylogin=1).
+sed -i 's/^root::/root:*:/' /etc/shadow
+uci -q batch <<-UCI
+	set dropbear.main.PasswordAuth='on'
+	set dropbear.main.RootPasswordAuth='on'
+	commit dropbear
+UCI
+exit 0
