@@ -129,7 +129,7 @@ jobs:
       # As toolchain/indocker.sh runs it, without reeve. build.sh ends with tools/webimg.py's layout check and the ISA gate.
       - name: Build (openwrt/build.sh, KILN=1 RELEASE=1)
         run: |
-          docker run --rm -e KILN=1 -e RELEASE=1 -e JOBS=$(($(nproc) + 1)) -v "$PWD/w:/w" -v "$PWD/repo:/r" \
+          docker run --rm -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0="*" -e KILN=1 -e RELEASE=1 -e JOBS=$(($(nproc) + 1)) -v "$PWD/w:/w" -v "$PWD/repo:/r" \
             totolink-openwrt-build bash /r/openwrt/build.sh 2>&1 | tee build.log
           grep -q '^ISA gate: ' build.log && grep -qx OPENWRT_OK build.log
 
