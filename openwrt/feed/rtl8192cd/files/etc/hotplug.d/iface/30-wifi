@@ -1,0 +1,5 @@
+# The Wi-Fi network's bridge, rebuilt by an ifup (ifup lan, a network reload), comes back without wlan0: put it back,
+# without restarting the driver
+[ "$ACTION" = ifup ] && [ "$INTERFACE" = "$(uci -q get wireless.@wifi-iface[0].network || echo lan)" ] &&
+	grep -q '^up:' /var/run/wifi.state 2>/dev/null &&
+	ubus call network.interface.$INTERFACE add_device '{"name":"wlan0"}'

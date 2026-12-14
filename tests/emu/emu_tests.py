@@ -885,6 +885,27 @@ class T7_openwrt(T5_u5):
             e.stop()
             print("\n--- T-emu-7w console tail ---\n" + e.tail(20))
 
+    def test_y_lan_events_leave_wifi_up(self):
+        """Image 4 on the unit restarted Wi-Fi after the first login: every LAN interface event reloaded the wifi
+        service (driver down and up again). With wlan0 up, a LAN update starts nothing (a reload here would run the real
+        /sbin/wifi, which logs `start 8192cd`), and an ifup of the LAN, which rebuilds br-lan, gets wlan0 back."""
+        e = self.boot_armed("t7y")
+        try:
+            self.wifi_tried(e)
+            self.fake_radio_up()
+            starts = "grep -c 'wifi: start 8192cd' /tmp/para.log; ls /sys/class/net/br-lan/brif"
+            before = self.ssh(starts).stdout.split()
+            self.assertIn("wlan0", before)
+            self.ssh("ubus call network.interface.lan set_data '{\"probe\": 1}'; sleep 15")
+            self.ssh("ifup lan; sleep 30")
+            after = self.ssh(starts).stdout.split()
+            print("starts and br-lan ports, before and after:", before, after)
+            self.assertEqual(after[0], before[0])
+            self.assertIn("wlan0", after)
+        finally:
+            e.stop()
+            print("\n--- T-emu-7y console tail ---\n" + e.tail(20))
+
     def boot_armed(self, name, at_handoff=None, **kw):
         e = emu.Emu(self.flash, emu.run_dir(name), **kw)
         try:
@@ -1071,7 +1092,8 @@ class T7_openwrt(T5_u5):
     def test_g_led_shows_each_phase_and_the_login(self):
         """The CPU LED blinks the stage (1 preinit, 2 lan, 3 dropbear) and stays on once logged in. Then n302r-para
         only watches the button: the unit ran ~31 forks/s with its loops, so under 15 in 10 s (the measurement's own
-        two included)."""
+        two included). The LED is the kernel's (gpio-leds, /sys/class/leds/cpu) and n302r-para writes it there, so
+        sysfs agrees with the pin, and the timer trigger blinks A6."""
         e = self.boot_armed("t7led")
         try:
             emu.ssh_banner()
@@ -1098,6 +1120,15 @@ class T7_openwrt(T5_u5):
                          "a=$(p); sleep 10; echo $(( $(p) - a ))")
             print("forks in 10 s after the login:", r.stdout)
             self.assertLess(int(r.stdout), 15)
+            L = "/sys/class/leds/cpu"
+            r = self.ssh(f"cat {L}/brightness {L}/trigger")
+            print("LED class:", r.stdout, r.stderr)
+            self.assertEqual(r.stdout.split()[0], "1")                  # lit, as the pin
+            for t in ("timer", "heartbeat", "default-on", "netdev", "activity"):
+                self.assertIn(t, r.stdout)
+            t_timer = time.time()
+            self.assertEqual(self.ssh(f"echo timer > {L}/trigger && sleep 6 && echo none > {L}/trigger").returncode, 0)
+            self.assertGreater(len([t for t, _ in e.led() if t > t_timer]), 6)
         finally:
             e.stop()
             print("\n--- T-emu-7led console tail ---\n" + e.tail(20))

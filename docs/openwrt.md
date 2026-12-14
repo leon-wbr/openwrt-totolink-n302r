@@ -62,16 +62,6 @@ M5 (image 2): kernel 1,626,688 B, squashfs 1,534,152 B, image 3,164,389 B, **603
 
 Skipped: the plan's zero items (squashfs BCJ, XZ kernel, squashfs tuning, nftables/ucode/locale) and its lossy ones (8 MiB chip, smaller log, BusyBox diagnostics, client modes, urngd, dnsmasq features). `hwclock` stays, as `/etc/init.d/system` runs it. `CONFIG_MODULES` stays on.
 
-### M5 deviations (on top of M3's table below)
-
-| What | Why |
-|---|---|
-| no kmods at all, `/proc/modules` empty | built in (step 2); new drivers mean a new image (there's no package manager on it anyway) |
-| rtl8192cd built in, started by `/sbin/wifi` through `/sys/module/8192cd/parameters/start` | it has no module parameters; built in it would otherwise probe at boot, before the LAN and ssh |
-| `CONFIG_ZBOOT_LOAD_ADDRESS=0x0` (auto) | the bigger kernel overlaps trim.config's fixed 0x80500000 |
-| no factory test mode in the Wi-Fi driver | step 4 |
-| OpenWrt 25.12 userland with main's kernel parts | step 0 |
-
 ### M5 + kiln (image 3)
 
 M5 plus the kiln web UI on uhttpd (port 80), with the ka and de language packs, UPnP (miniupnpd-nftables) and watchcat with their kiln pages. No package manager. Built from kiln ecc90b7 (main), packages-25.12 40286ea and luci-25.12 a82301f: sha256 39ed9f40…, kernel 1,626,544 B, squashfs 1,953,916 B, image 3,584,153 B (rebuilt 14 Dec with the Wi-Fi and parachute fixes and the Wi-Fi rpcd plugins; the first image 3, 224d5edd…, had 161,471 B free).
@@ -123,6 +113,33 @@ sha256 40e071ea…, 207,919 B free. Image 3 with what the unit showed, built the
 Tests added for image 4: T-emu-7q (and 9q on kiln): after the login the accept record is in flash, a reboot comes up unarmed with no deadline, and a record for another image arms again. 9x: with a fake admin password in the synthetic COMPCS, a `/ubus` session login with it works without any ssh, disarms and writes the record; ssh takes it too, and it is in no log or console.
 
 The squashfs change by item, each file group xz'd on its own (so roughly): dnsmasq −5,172, BusyBox's four applets about −4,300 (five −4,804; cmp came back, +500 squashfs), kiln 03d0567 (smaller i18n, no LED pages) −2,212, urandom-seed −1,872, LuCI 25.12's rpcd-mod-luci about −1,000; the new scripts (parachute record, password import, defaults, watchcat's carrier check) add about 2 KB.
+
+### LEDs and extras (on image 4)
+
+- **CPU LED:** a `gpio-leds` node for A6 (active low) in the board DTS gives `/sys/class/leds/cpu`, with the timer, heartbeat, default-on, netdev and activity triggers built in. GPIOLIB and gpio-rtl819x were already in. kiln's image map has `/sys/class/leds` again, so its LED page is back, and `/etc/init.d/led` (base-files) applies its `system` led sections.
+- **The parachute** drives the LED through `/sys/class/leds/cpu/brightness` (devmem on kernels without it) and, after the disarm, hands it to `/etc/init.d/led` when a led section exists. So only one writer drives the pin: gpio-mmio keeps its own copy of the data register, and a devmem write behind its back was undone on its next write. devmem still sets the pin mux and reads the reset button.
+- **Kernel:** `CONFIG_PRINTK_TIME` (dmesg timestamps).
+- **BusyBox:** `nc` and `less` are back.
+
+| | image 4 | + LEDs and extras | change |
+|---|---:|---:|---:|
+| kernel | 1,617,744 | 1,625,024 | +7,280 |
+| squashfs | 1,942,452 | 1,948,288 | +5,836 |
+| image | 3,560,401 | 3,574,429 | +14,028 |
+| free before the flash log | 207,919 | 193,891 | −14,028 |
+
+With the Wi-Fi fix below (`hotplug.d/iface/30-wifi`), the image as built (sha256 fe35b113…) has 193,751 B free: squashfs 1,948,428 B, kernel 1,625,072 B.
+
+**Wi-Fi restarted once after the first login** on image 4 (unit, 14 Dec: `263.94 DISARMED`, then `272.21 wifi: start 8192cd` while wlan0 had been RUNNING since 232.94, and wlan0's link down for about 17 s). `/etc/init.d/wifi` reloaded, driver down and up, on every interface event of the LAN. procd runs its trigger scripts one at a time and runs a queued one again if another event arrives meanwhile, so the boot's LAN events gave a second restart once the slow queue got to it; the login only came at the same time. The same reload also cut the 30 s boot delay short. Now only a change to /etc/config/wireless restarts Wi-Fi, and `hotplug.d/iface/30-wifi` puts wlan0 back into a bridge an ifup rebuilt. In the emulator, with wlan0 up: two LAN updates (`ubus call network.interface.lan set_data`) and an `ifup lan` started the driver 3 times before the fix and 0 times after, with wlan0 back in br-lan (T-emu-7y).
+
+Each item on its own, built on image 4 (KILN=1). The kernel grows in 4 KiB steps, since the squashfs starts on the next 4 KiB boundary after it:
+
+| Item | kernel xz | squashfs | free |
+|---|---:|---:|---:|
+| LED class, gpio-leds and the five triggers | +7,264 | +172 | −8,364 |
+| kiln's LED page | | +2,840 | −2,840 |
+| `PRINTK_TIME` | +224 | | −4,296 alone, 0 with the LEDs (same 4 KiB step) |
+| BusyBox `nc` and `less` | | +3,008 | −3,008 |
 
 ### Install (TFTP)
 
@@ -186,21 +203,34 @@ Everything else is as upstream ships it.
 
 | What | Why |
 |---|---|
+| OpenWrt 25.12 userland with main's kernel parts (`target/linux/generic`, `package/kernel/linux`, `include/netfilter.mk`) | the 6.18 kernel needs them ("Base", M5 step 0) |
 | gcc without OpenWrt's `300-mips_Os_cpu_rtx_cost_model.patch` | With it, `-Os` uses the Lexra tuning costs: +28 % code (tcp_input.o 62 KB vs 48 KB), and the kernel was 1.41 MB for a 1.12 MB slot |
-| IPv6, the bridge, JFFS2 (with LZMA) and overlayfs are built in (`CONFIG_IPV6=y`, `CONFIG_BRIDGE=y`); M3's kmod-n302r-ipv6/-bridge/-jffs2/-overlay and `openwrt/patches/0002` are gone | M5's cs6c layout has no kernel size limit (M5 step 2); M3 had them as modules for the stock bootloader's 0x118000 B kernel slot |
+| musl at `-Os` (`openwrt/patches/0003`); LTO and gc-sections on odhcpd, odhcp6c, rpcd, ubus and netifd (`openwrt/patches/0004`) | flash: 41,708 and 1,484 B (M5 steps 3 and 6) |
+| kernel LZMA `-d23 -lc3 -lp2 -pb2 -fb273 -mc1000` (`patches-6.18/954`); `CONFIG_ZBOOT_LOAD_ADDRESS=0x0` (auto) | 26,815 B (M5 step 5); the bigger kernel overlaps trim.config's fixed 0x80500000 |
+| no kmods at all, `/proc/modules` empty: IPv6, the bridge, 802.1Q, JFFS2 (with LZMA), overlayfs, netfilter/nftables and rtl8192cd are built in; M3's kmod-n302r-ipv6/-bridge/-jffs2/-overlay and `openwrt/patches/0002` are gone | 207,953 B (M5 step 2: no relocations, symbol tables or strings per module); new drivers mean a new image (there's no package manager on it anyway) |
+| rtl8192cd built in, started by `/sbin/wifi` through `/sys/module/8192cd/parameters/start`, without its factory test mode (`MP_TEST`) | built in it would otherwise probe at boot, before the LAN and ssh; MP_TEST 8,806 B (M5 step 4) |
 | dropbear with Ed25519 (`CONFIG_DROPBEAR_ED25519`) | SMALL_FLASH targets build it RSA-only; root's key and the host key are Ed25519, as on U5. A few KB |
-| `/dev/mem` on (`CONFIG_KERNEL_DEVMEM`; stock has it off) | n302r-para drives the CPU LED and reads the reset button through BusyBox devmem, as U5/U6 did; without it the LED phases and the 5 s hold silently don't run |
+| `/dev/mem` on (`CONFIG_KERNEL_DEVMEM`; stock has it off) | n302r-para reads the reset button and sets the CPU LED's pin mux through BusyBox devmem, as U5/U6 did; without it the 5 s hold silently doesn't run |
+| the CPU LED is the kernel's (`gpio-leds`, `/sys/class/leds/cpu`), with the timer, heartbeat, default-on, netdev and activity triggers built in, no ledtrigger packages | no kmods ("LEDs and extras"); 8,364 B |
+| no `GPIO_SYSFS`, no `GPIO_CDEV` (no `/sys/class/gpio`, no gpiochip device) | nothing uses them (trim.config); not measured on their own |
+| no input layer, gpio-keys or gpio-button-hotplug | the parachute reads the reset button ("Factory reset"); not measured on their own |
 | `CONFIG_INOTIFY_USER` on | procd watches /etc/hotplug.d; jnilo1's config had it off |
 | `CONFIG_VLAN_8021Q=y` with `BRIDGE_VLAN_FILTERING` | netifd creates br-lan with IFLA_BR_VLAN_FILTERING, which a kernel without it refuses; jnilo1's config had VLAN off |
 | eth0's MAC is set in preinit (`06_n302r_eth0_mac`), not by netifd | preinit brings eth0 up for failsafe first, and rtl8196e-eth refuses a MAC change while it's up (U6) |
-| `KERNEL_DEBUG_FS`, `KERNEL_MAGIC_SYSRQ`, `KERNEL_PRINTK_TIME`, `KERNEL_SECCOMP`/`USE_SECCOMP` off | kernel slot; debug helpers, and procd's seccomp jails |
+| `KERNEL_DEBUG_FS`, `KERNEL_MAGIC_SYSRQ`, `KERNEL_SECCOMP`/`USE_SECCOMP` off | debug helpers, and procd's seccomp jails; MAGIC_SYSRQ alone would cost a 4 KiB step, 4,300 B |
+| no IPv6 multicast routing (`KERNEL_IPV6_MROUTE`), no mtdsplit EROFS root | no routing daemon on the image, and the root is squashfs; 8,800 B of kernel together (image 4) |
 | rootfs_data is a fixed partition over the stock web pages (0x10000–0x60000), not mtdsplit's | after the kernel and the squashfs (2,402,444 B on 13 Dec) about 82 KiB is left before flatfs, one 64 KiB block at best: too small for an overlay |
 | n302r-parachute | the one intended addition: arm in preinit, disarm on login, deadline, reset button, flash log |
 | n302r-wifi-import | the stock Wi-Fi settings from the boot partition at first boot, so no key is in the image or the repo; an 8 KB helper and a uci-defaults script |
 | no ppp, ppp-mod-pppoe (and their kmods) | the maintainer's ISP is DHCP with a MAC binding; pppd + kmods ~380 KB unpacked |
 | no on-device package manager (apk-mbedtls, ca-bundle, libustream-mbedtls, uclient-fetch, so no mbedTLS), nor its database (/lib/apk, removed before mksquashfs) and usign (`SIGNED_PACKAGES` off) | ~1.2 MB unpacked, the database and usign another 37 KiB; packages come in by rebuilding the image (`openwrt/image.sh`, or ImageBuilder) |
+| no TLS: uhttpd serves HTTP only, without its HTTPS settings (`95_n302r_defaults`) | the smallest working mbedTLS would cost 126,252 B; HTTPS waits for a memory analysis |
 | no wpad/hostapd | the rtl8192cd driver does WPA2-PSK itself (`iwpriv set_mib`); M4's wifi-rtl8192cd replaces wifi-scripts |
-| no sysupgrade image | the stock bootloader can't boot OpenWrt's layout; upgrades go through the `.web.bin` (TFTP or stock web upgrade) |
+| no urandom-seed | the parachute's seedrng (preinit 85) seeds and credits the crng; 1,872 B (image 4) |
+| dnsmasq without its TFTP server, `--dumpfile` and loop detection (`openwrt/patches/0005`) | the N302R's config uses none of them; 5,172 B (image 4) |
+| BusyBox without brctl, mkswap, swapon/off, switch_root, fsync, resize and chroot | no script calls them: no swap, no initramfs, netifd makes bridges over netlink; 4,152 B (M5 step 7) |
+| BusyBox without seq and time | no script or kiln page calls them; with less and nc (back since "LEDs and extras", 3,008 B) the four cost about 4,300 B, so these two about 1,300 B |
+| no sysupgrade image | the stock bootloader can't boot OpenWrt's layout; upgrades go through TFTP (cs6c) |
 
 ## The parachute (openwrt/feed/n302r-parachute)
 

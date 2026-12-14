@@ -1,8 +1,9 @@
 #!/bin/sh /etc/rc.common
 # Wi-Fi on its own, wireless.radio0.boot_delay seconds (30) after the network's start, so a driver that hangs or fails
 # can't keep the LAN and ssh from coming up first. Image 4 starts it right after network (S21), not last (S99): on the
-# unit the services between them took ~110 s, so Wi-Fi came up at 298 s. Reapplied when /etc/config/wireless or the
-# LAN changes.
+# unit the services between them took ~110 s, so Wi-Fi came up at 298 s. Restarted when /etc/config/wireless changes,
+# not on the LAN's interface events: each one restarted the radio (procd queues triggers, so on the unit a second one
+# landed after the first login). /etc/hotplug.d/iface/30-wifi puts wlan0 back into a bridge an ifup rebuilt.
 START=21
 USE_PROCD=1
 
@@ -29,5 +30,4 @@ reload_service() {
 
 service_triggers() {
 	procd_add_reload_trigger wireless
-	procd_add_reload_interface_trigger "$(uci -q get wireless.@wifi-iface[0].network || echo lan)"
 }

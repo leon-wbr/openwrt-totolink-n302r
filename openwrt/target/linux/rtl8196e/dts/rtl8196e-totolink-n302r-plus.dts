@@ -12,6 +12,17 @@
 		// (the Wi-Fi driver alone prints ~50 warning lines at start); dmesg and logread keep everything
 		bootargs = "console=ttyS0,38400 rootfstype=squashfs panic=10 loglevel=4";
 	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		/* the CPU LED, A6 (active low); n302r-para sets its pin mux (0xb8000040 |= 6) */
+		led-cpu {
+			label = "cpu";
+			gpios = <&gpio0 6 GPIO_ACTIVE_LOW>;
+			default-state = "keep";
+		};
+	};
 };
 
 &spi0 {

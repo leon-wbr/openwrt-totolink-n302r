@@ -30,7 +30,6 @@
     "omitAssets": "the N302R image has no WireGuard, VRF or tunnel support, so no interface of those types can exist",
     "packages": "kiln's n302r profile without luci-app-package-manager: M5 has no package manager",
     "view.status.include.50_dsl": "the N302R has no DSL modem: the Overview's DSL card would never have data to show",
-    "image": "kiln's base/n302r image map without /sys/class/leds: the N302R's kernel has no LED class devices, so the LED page would always be empty",
     "recovery": "the N302R recovers through the reset button and the bootloader's TFTP download mode, not OpenWrt's failsafe mode"
   },
   "image": {
@@ -39,6 +38,7 @@
     "/usr/sbin/dnsmasq": "executable",
     "/usr/sbin/dropbear": "executable",
     "/usr/sbin/uhttpd": "executable",
+    "/sys/class/leds": "directory",
     "/usr/bin/ucode": "executable"
   },
   "recovery": "https://github.com/leon-wbr/openwrt-totolink-n302r/blob/main/docs/openwrt.md#recovery-and-factory-reset"
