@@ -885,6 +885,27 @@ class T7_openwrt(T5_u5):
             e.stop()
             print("\n--- T-emu-7w console tail ---\n" + e.tail(20))
 
+    def test_y_lan_events_leave_wifi_up(self):
+        """Image 4 on the unit restarted Wi-Fi after the first login: every LAN interface event reloaded the wifi
+        service (driver down and up again). With wlan0 up, a LAN update starts nothing (a reload here would run the real
+        /sbin/wifi, which logs `start 8192cd`), and an ifup of the LAN, which rebuilds br-lan, gets wlan0 back."""
+        e = self.boot_armed("t7y")
+        try:
+            self.wifi_tried(e)
+            self.fake_radio_up()
+            starts = "grep -c 'wifi: start 8192cd' /tmp/para.log; ls /sys/class/net/br-lan/brif"
+            before = self.ssh(starts).stdout.split()
+            self.assertIn("wlan0", before)
+            self.ssh("ubus call network.interface.lan set_data '{\"probe\": 1}'; sleep 15")
+            self.ssh("ifup lan; sleep 30")
+            after = self.ssh(starts).stdout.split()
+            print("starts and br-lan ports, before and after:", before, after)
+            self.assertEqual(after[0], before[0])
+            self.assertIn("wlan0", after)
+        finally:
+            e.stop()
+            print("\n--- T-emu-7y console tail ---\n" + e.tail(20))
+
     def boot_armed(self, name, at_handoff=None, **kw):
         e = emu.Emu(self.flash, emu.run_dir(name), **kw)
         try:

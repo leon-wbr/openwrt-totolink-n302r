@@ -128,6 +128,10 @@ The squashfs change by item, each file group xz'd on its own (so roughly): dnsma
 | image | 3,560,401 | 3,574,429 | +14,028 |
 | free before the flash log | 207,919 | 193,891 | −14,028 |
 
+With the Wi-Fi fix below (`hotplug.d/iface/30-wifi`), the image as built (sha256 fe35b113…) has 193,751 B free: squashfs 1,948,428 B, kernel 1,625,072 B.
+
+**Wi-Fi restarted once after the first login** on image 4 (unit, 14 Dec: `263.94 DISARMED`, then `272.21 wifi: start 8192cd` while wlan0 had been RUNNING since 232.94, and wlan0's link down for about 17 s). `/etc/init.d/wifi` reloaded, driver down and up, on every interface event of the LAN. procd runs its trigger scripts one at a time and runs a queued one again if another event arrives meanwhile, so the boot's LAN events gave a second restart once the slow queue got to it; the login only came at the same time. The same reload also cut the 30 s boot delay short. Now only a change to /etc/config/wireless restarts Wi-Fi, and `hotplug.d/iface/30-wifi` puts wlan0 back into a bridge an ifup rebuilt. In the emulator, with wlan0 up: two LAN updates (`ubus call network.interface.lan set_data`) and an `ifup lan` started the driver 3 times before the fix and 0 times after, with wlan0 back in br-lan (T-emu-7y).
+
 Each item on its own, built on image 4 (KILN=1). The kernel grows in 4 KiB steps, since the squashfs starts on the next 4 KiB boundary after it:
 
 | Item | kernel xz | squashfs | free |
