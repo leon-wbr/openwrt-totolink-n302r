@@ -161,7 +161,4 @@ Nothing has been sent yet ([Upstreaming and maintenance](docs/upstream.md)).
 
 ## Licence
 
-The GNU General Public License version 2 only, like OpenWrt: see [COPYING](COPYING), with the licence texts in [LICENSES/](LICENSES/). Every source says which licence covers it in its SPDX header, the Realtek driver's files are listed in [LICENSING](drivers/rtl8192cd/LICENSING), and `tools/spdx_check.py` checks that none is missing ([rules](docs/licensing.md)). Patches carry the licence of the project they patch.
-
-- `drivers/rtl8192cd/` is Realtek's driver, from Realtek's GPL SDK, and it declares itself GPL to the kernel. About a third of its files carry a GPL version 2 header. Another third carry none, but Realtek publishes the same files with that header elsewhere (its halmac and phydm libraries, power sequences and register tables), so they are GPL version 2 too ([evidence](docs/provenance.md#licence-evidence)). The rest, among them the WlanHAL core, carry only a Realtek copyright line or nothing, and no licensed copy was found. These are marked as [unspecified](LICENSES/LicenseRef-Realtek-unspecified), not GPL. If Realtek objected, this directory is the part that would come out.
-- The Wi-Fi firmware files in `drivers/rtl8192cd/WlanHAL/Data/8192E/` are redistributed as shipped in Realtek's SDK, without a licence statement of their own. They are not the firmware in linux-firmware ([note](drivers/rtl8192cd/WlanHAL/Data/8192E/FIRMWARE.md), [marking](LICENSES/LicenseRef-Realtek-firmware)).
+This port is licensed under GPL-2.0-only, like OpenWrt ([COPYING](COPYING)). Parts of the Realtek Wi-Fi driver and its firmware carry no licence statement: see [licensing](docs/licensing.md#the-realtek-driver).
