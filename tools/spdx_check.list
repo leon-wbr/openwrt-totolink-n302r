@@ -13,3 +13,5 @@ toolchain/kernel/patches/*.patch GPL-2.0-only
 emu/qemu/*.patch GPL-2.0-or-later
 toolchain/patches/gcc/** GPL-3.0-or-later
 toolchain/patches/musl/** MIT
+upstream/rpcd/*.patch ISC
+upstream/firmware-utils/*.patch GPL-2.0-or-later

@@ -1,0 +1,344 @@
+From fdcd2e3d7bbfb531f35fa8bd59a4495a85c5c8d4 Mon Sep 17 00:00:00 2001
+From: Leon Weber <8378241+leon-wbr@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 17:06:46 +0400
+Subject: [PATCH] mkrtkweb: add tool for Realtek RTL819x SDK web upgrade images
+
+The stock firmware of routers built on Realtek's RTL819x SDK (RTL8196C,
+RTL8196E and relatives) upgrades from a ".web" file: up to three
+sections, each a 16-byte big-endian header (magic, start address, burn
+address, length) and a payload whose last byte or word zeroes its
+checksum, followed by the board's model string. cr6c (kernel) and r6cr
+(rootfs) payloads sum to zero as 16-bit big-endian words, w6cg (web
+pages) payloads as bytes. The web upgrade rejects a file without the
+model string after the last section. The bootloader's TFTP recovery
+takes the same sections.
+
+No existing tool writes this format. mkrtkweb packs the sections and
+appends the checksum fix and the model string, and -c checks an image
+the way the stock web upgrade does: known magics, at most three
+sections, lengths, checksums and the model string.
+
+The output was compared byte for byte with an independent Python
+implementation, which was checked against the stock web server
+accepting and writing such files on an RTL8196E board, on synthetic
+payloads of odd, even, empty and multi-megabyte sizes.
+
+There is no OpenWrt target for RTL819x boards (target/realtek covers
+the RTL83xx/RTL93xx switch SoCs), so nothing in the tree uses this yet.
+It is meant for out-of-tree and future RTL819x targets, whose image
+recipes need a file the stock web upgrade accepts as the first install.
+---
+ CMakeLists.txt |   1 +
+ src/mkrtkweb.c | 288 +++++++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 289 insertions(+)
+ create mode 100644 src/mkrtkweb.c
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 790bfb1..6b97a1e 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -84,6 +84,7 @@ FW_UTIL(mkporayfw "" "" "")
+ FW_UTIL(mkqdimg src/sha1.c "" "")
+ FW_UTIL(mkrasimage "" --std=gnu99 "")
+ FW_UTIL(mkrkboot src/sha1.c "" "")
++FW_UTIL(mkrtkweb "" --std=gnu99 "")
+ FW_UTIL(mkrtn56uimg "" "" "${ZLIB_LIBRARIES}")
+ FW_UTIL(mksenaofw src/md5.c --std=gnu99 "")
+ FW_UTIL(mksercommfw "" "" "")
+diff --git a/src/mkrtkweb.c b/src/mkrtkweb.c
+new file mode 100644
+index 0000000..3d26508
+--- /dev/null
++++ b/src/mkrtkweb.c
+@@ -0,0 +1,288 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * mkrtkweb - build and check Realtek RTL819x SDK ".web" upgrade images
++ *
++ * Copyright (C) 2026 Leon Weber
++ *
++ * The stock web upgrade (boa) and the TFTP recovery of the bootloader in
++ * Realtek's RTL819x SDK take a file made of up to three sections followed by
++ * the board's model string. Each section is a 16-byte big-endian header
++ *
++ *   char magic[4]; uint32 start; uint32 burn_addr; uint32 length;
++ *
++ * and "length" bytes of payload, whose last byte or word makes its checksum
++ * zero:
++ *
++ *   cr6c  kernel  16-bit big-endian words sum to 0, written at burn_addr
++ *   r6cr  rootfs  16-bit big-endian words sum to 0, written at burn_addr
++ *   w6cg  web     bytes sum to 0, at most 8 MiB, written at burn_addr
++ *
++ * After the last section the model string must follow, otherwise the stock
++ * firmware rejects the file with "Invalid firmware.".
++ */
++
++#include <errno.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <unistd.h>
++
++#define HDR_LEN		16
++#define MAX_SECTIONS	3
++#define W6CG_MAX	0x800000
++
++struct section {
++	char magic[5];
++	uint32_t start;
++	uint32_t burn;
++	const char *file;
++};
++
++static void usage(void)
++{
++	fprintf(stderr,
++		"Usage: mkrtkweb -m <model> -o <output> -s <magic>:<start>:<burn>:<file> [-s ...]\n"
++		"       mkrtkweb -m <model> -c <image>\n"
++		"\n"
++		"  -m <model>  model string the stock firmware expects after the last section\n"
++		"  -s ...      add a section: magic cr6c, r6cr or w6cg, start and burn address\n"
++		"              (hex or decimal) and the payload file, at most %d sections\n"
++		"  -o <file>   write the image\n"
++		"  -c <file>   check an image and list its sections\n",
++		MAX_SECTIONS);
++	exit(1);
++}
++
++static int word_sum(const char *magic)
++{
++	return strcmp(magic, "w6cg") != 0;
++}
++
++static int known_magic(const char *magic)
++{
++	return !strcmp(magic, "cr6c") || !strcmp(magic, "r6cr") ||
++	       !strcmp(magic, "w6cg");
++}
++
++static uint32_t get_be32(const uint8_t *p)
++{
++	return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 |
++	       (uint32_t)p[2] << 8 | p[3];
++}
++
++static void put_be32(uint8_t *p, uint32_t v)
++{
++	p[0] = v >> 24;
++	p[1] = v >> 16;
++	p[2] = v >> 8;
++	p[3] = v;
++}
++
++static unsigned int checksum(const uint8_t *p, size_t len, int words)
++{
++	unsigned int sum = 0;
++	size_t i;
++
++	if (!words) {
++		for (i = 0; i < len; i++)
++			sum += p[i];
++		return sum & 0xff;
++	}
++	for (i = 0; i + 1 < len; i += 2)
++		sum += (unsigned int)p[i] << 8 | p[i + 1];
++	return sum & 0xffff;
++}
++
++static uint8_t *read_file(const char *name, size_t *len, size_t extra)
++{
++	uint8_t *buf = NULL;
++	size_t size = 0, n;
++	FILE *f;
++
++	f = fopen(name, "rb");
++	if (!f) {
++		fprintf(stderr, "Error opening '%s': %s\n", name, strerror(errno));
++		exit(1);
++	}
++	do {
++		uint8_t *nbuf = realloc(buf, size + 65536 + extra);
++
++		if (!nbuf) {
++			fprintf(stderr, "Out of memory\n");
++			exit(1);
++		}
++		buf = nbuf;
++		n = fread(buf + size, 1, 65536, f);
++		size += n;
++	} while (n == 65536);
++	if (ferror(f)) {
++		fprintf(stderr, "Error reading '%s'\n", name);
++		exit(1);
++	}
++	fclose(f);
++	*len = size;
++	return buf;
++}
++
++static void parse_section(struct section *s, char *arg)
++{
++	char *start, *burn, *file, *end;
++
++	start = strchr(arg, ':');
++	burn = start ? strchr(start + 1, ':') : NULL;
++	file = burn ? strchr(burn + 1, ':') : NULL;
++	if (!file || start - arg != 4) {
++		fprintf(stderr, "Invalid section '%s'\n", arg);
++		usage();
++	}
++	memcpy(s->magic, arg, 4);
++	s->magic[4] = 0;
++	if (!known_magic(s->magic)) {
++		fprintf(stderr, "Unknown section magic '%s'\n", s->magic);
++		usage();
++	}
++	errno = 0;
++	s->start = strtoul(start + 1, &end, 0);
++	if (errno || end != burn)
++		usage();
++	s->burn = strtoul(burn + 1, &end, 0);
++	if (errno || end != file)
++		usage();
++	s->file = file + 1;
++}
++
++static void pack(const struct section *secs, int n, const char *model,
++		 const char *out)
++{
++	FILE *f;
++	int i;
++
++	f = fopen(out, "wb");
++	if (!f) {
++		fprintf(stderr, "Error opening '%s': %s\n", out, strerror(errno));
++		exit(1);
++	}
++	for (i = 0; i < n; i++) {
++		int words = word_sum(secs[i].magic);
++		uint8_t hdr[HDR_LEN], *buf;
++		unsigned int fix;
++		size_t len;
++
++		buf = read_file(secs[i].file, &len, 3);
++		if (words) {
++			if (len % 2)
++				buf[len++] = 0;
++			fix = -checksum(buf, len, 1) & 0xffff;
++			buf[len++] = fix >> 8;
++			buf[len++] = fix;
++		} else {
++			buf[len] = -checksum(buf, len, 0) & 0xff;
++			len++;
++			if (len > W6CG_MAX) {
++				fprintf(stderr, "w6cg section is larger than %u bytes\n",
++					W6CG_MAX);
++				exit(1);
++			}
++		}
++		if (len > UINT32_MAX) {
++			fprintf(stderr, "Section '%s' is too large\n", secs[i].file);
++			exit(1);
++		}
++		memcpy(hdr, secs[i].magic, 4);
++		put_be32(hdr + 4, secs[i].start);
++		put_be32(hdr + 8, secs[i].burn);
++		put_be32(hdr + 12, len);
++		if (fwrite(hdr, HDR_LEN, 1, f) != 1 ||
++		    fwrite(buf, len, 1, f) != 1) {
++			fprintf(stderr, "Error writing '%s'\n", out);
++			exit(1);
++		}
++		free(buf);
++	}
++	if (fprintf(f, "%s\n", model) < 0 || fclose(f)) {
++		fprintf(stderr, "Error writing '%s'\n", out);
++		unlink(out);
++		exit(1);
++	}
++}
++
++static int check(const char *name, const char *model)
++{
++	size_t len, off = 0, mlen = strlen(model);
++	uint8_t *buf;
++	int n = 0;
++
++	buf = read_file(name, &len, 0);
++	while (off + HDR_LEN < len) {
++		char magic[5] = { 0 };
++		uint32_t plen;
++
++		memcpy(magic, buf + off, 4);
++		if (!known_magic(magic))
++			break;
++		if (++n > MAX_SECTIONS) {
++			fprintf(stderr, "%s: more than %d sections\n", name,
++				MAX_SECTIONS);
++			return 1;
++		}
++		plen = get_be32(buf + off + 12);
++		if (plen > len - off - HDR_LEN ||
++		    checksum(buf + off + HDR_LEN, plen, word_sum(magic)) ||
++		    (!word_sum(magic) && plen > W6CG_MAX)) {
++			fprintf(stderr, "%s: %s at 0x%zx: bad length or checksum\n",
++				name, magic, off);
++			return 1;
++		}
++		printf("%s start 0x%08x burn 0x%08x length 0x%08x\n", magic,
++		       get_be32(buf + off + 4), get_be32(buf + off + 8), plen);
++		off += HDR_LEN + plen;
++	}
++	if (!n || len - off < mlen || memcmp(buf + off, model, mlen)) {
++		fprintf(stderr, "%s at 0x%zx: %s\n", name, off,
++			n ? "no model string after the last section" :
++			"no section header");
++		return 1;
++	}
++	printf("model '%s'\n", model);
++	free(buf);
++	return 0;
++}
++
++int main(int argc, char **argv)
++{
++	struct section secs[MAX_SECTIONS];
++	const char *model = NULL, *out = NULL, *in = NULL;
++	int n = 0, c;
++
++	while ((c = getopt(argc, argv, "m:o:s:c:h")) != -1) {
++		switch (c) {
++		case 'm':
++			model = optarg;
++			break;
++		case 'o':
++			out = optarg;
++			break;
++		case 'c':
++			in = optarg;
++			break;
++		case 's':
++			if (n == MAX_SECTIONS) {
++				fprintf(stderr, "At most %d sections\n", MAX_SECTIONS);
++				usage();
++			}
++			parse_section(&secs[n++], optarg);
++			break;
++		default:
++			usage();
++		}
++	}
++	if (!model || optind != argc || !out == !in || (out && !n) || (in && n))
++		usage();
++
++	if (in)
++		return check(in, model);
++
++	pack(secs, n, model, out);
++	return 0;
++}
+-- 
+2.54.0 (Apple Git-157)
+
