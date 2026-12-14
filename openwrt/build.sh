@@ -106,6 +106,7 @@ for p in ${KILN:+$KP}; do grep -qx "CONFIG_PACKAGE_$p=y" .config || { echo "conf
 make package/libs/toolchain/clean >/dev/null  # libc and libgcc are copied from the toolchain: a rebuilt musl (-Os) alone doesn't repackage them
 [ $# -gt 0 ] || set -- world
 [ "$1" = setup ] && exit 0
+rm -f bin/targets/rtl8196e/generic/*cs6c.bin  # an earlier build's image (another name) would be copied out below too
 for step in "$@"; do
   make -j${JOBS:-3} "$step" || { make -j1 V=s "$step" 2>&1 | tail -n 80; exit 1; }
 done

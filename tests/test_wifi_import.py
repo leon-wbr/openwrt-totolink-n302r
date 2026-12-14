@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "openwrt/feed/n302r-wifi-import/src/wifi-import.c"
 FAKE_KEY = "fake-key-for-tests-0123"
+FAKE_ADMIN = "fake-admin-pw-42"
 
 
 def lzss_literal(data):
@@ -97,9 +98,9 @@ def lzss_decode(comp):
                 ring[r], r = c, (r + 1) & 4095
 
 
-def scrub(boot, key=FAKE_KEY.encode()):
-    """The unit's own COMPCS with every secret zeroed and wlan0's PSK set to KEY, the checksum redone and packed back
-    into the same 0xc000 slot (what follows it in the block stays as it was)."""
+def scrub(boot, key=FAKE_KEY.encode(), admin=b""):
+    """The unit's own COMPCS with every secret zeroed, wlan0's PSK set to KEY and the web admin password to ADMIN, the
+    checksum redone and packed back into the same 0xc000 slot (what follows it in the block stays as it was)."""
     n, = struct.unpack(">I", boot[0xc008:0xc00c])
     body = bytearray(lzss_decode(boot[0xc00c:0xc00c + n]))
     first = [True]
@@ -110,7 +111,7 @@ def scrub(boot, key=FAKE_KEY.encode()):
             if ident & 0x8000:
                 walk(lo + 4, lo + 4 + ln)
             elif ident in SECRETS:
-                val = key if ident == 0x1e and first[0] else b""
+                val = key if ident == 0x1e and first[0] else admin if ident == 0xb7 else b""
                 first[0] = first[0] and ident != 0x1e
                 body[lo + 4:lo + 4 + ln] = val.ljust(ln, b"\0")[:ln]
             lo += 4 + ln
@@ -123,9 +124,10 @@ def scrub(boot, key=FAKE_KEY.encode()):
     return bytes(out)
 
 
-def flash(rows=None, magic=b"COMPCS", body_head=b"6g03"):
+def flash(rows=None, magic=b"COMPCS", body_head=b"6g03", admin=FAKE_ADMIN.encode()):
     rows = [wlan_row()] if rows is None else rows
-    body = tlv(0x0123, b"\x01\x02") + tlv(0x8065, b"".join(rows)) + tlv(0x0124, b"\x00")
+    top = b"" if admin is None else tlv(0x00b6, b"admin".ljust(31, b"\0")) + tlv(0x00b7, admin.ljust(31, b"\0"))
+    body = tlv(0x0123, b"\x01\x02") + top + tlv(0x8065, b"".join(rows)) + tlv(0x0124, b"\x00")
     body = body_head + struct.pack(">I", len(body) + 1) + body + bytes([-sum(body) & 0xFF])
     comp = lzss_literal(body)
     img = bytearray(b"\xff" * 0x10000)
@@ -144,6 +146,12 @@ class WifiImport(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.tmp.cleanup()
+
+    def password(self, img):
+        """wifi-import -p BOOT: stock's admin password on stdout, for the first boot's `passwd root`."""
+        d = Path(tempfile.mkdtemp(dir=self.tmp.name))
+        (d / "boot").write_bytes(img)
+        return subprocess.run([str(self.bin), "-p", str(d / "boot")], capture_output=True, text=True)
 
     def run_on(self, img):
         d = Path(tempfile.mkdtemp(dir=self.tmp.name))
@@ -209,6 +217,26 @@ class WifiImport(unittest.TestCase):
                 self.assertIsNone(cfg)
                 self.assertTrue(r.stderr.startswith("wifi-import: "), r.stderr)
                 self.assertNotIn(FAKE_KEY, r.stdout + r.stderr)
+
+    def test_admin_password_for_root(self):
+        r = self.password(flash())
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, FAKE_ADMIN + "\n", ""))
+        r = self.password(flash([wlan_row(encrypt=0)]))   # an open AP doesn't matter here
+        self.assertEqual(r.stdout, FAKE_ADMIN + "\n")
+
+    def test_admin_password_refusals_print_nothing_on_stdout(self):
+        cases = {
+            "empty": flash(admin=b""),
+            "missing": flash(admin=None),
+            "control character": flash(admin=b"pass\nword"),
+            "erased": b"\xff" * 0x10000,
+        }
+        for what, img in cases.items():
+            with self.subTest(what):
+                r = self.password(img)
+                self.assertNotEqual(r.returncode, 0)
+                self.assertEqual(r.stdout, "")
+                self.assertTrue(r.stderr.startswith("wifi-import: "), r.stderr)
 
     def test_hex_psk(self):
         hexkey = "ab" * 32
@@ -276,6 +304,11 @@ class WifiImport(unittest.TestCase):
         self.assertTrue("\toption encryption 'psk-mixed+ccmp'\n" in cfg, "not psk-mixed+ccmp")
         self.assertTrue("\toption key '" in cfg, "no key")
         self.assertEqual(r.stdout + r.stderr, "")
+
+    def test_the_units_backup_has_an_admin_password(self):
+        r = self.password(self.backup())   # stdout is the real password: no assert may print it
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(len(r.stdout) > 1 and r.stdout.endswith("\n"), "no password line")
 
 
 if __name__ == "__main__":

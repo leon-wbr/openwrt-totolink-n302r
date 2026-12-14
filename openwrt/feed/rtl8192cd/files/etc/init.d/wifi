@@ -1,7 +1,9 @@
 #!/bin/sh /etc/rc.common
-# Wi-Fi comes last and on its own: at boot after wireless.radio0.boot_delay seconds (30), so a driver that hangs or
-# fails can't keep the LAN and ssh from coming up first. Reapplied when /etc/config/wireless or the LAN changes.
-START=99
+# Wi-Fi on its own, wireless.radio0.boot_delay seconds (30) after the network's start, so a driver that hangs or fails
+# can't keep the LAN and ssh from coming up first. Image 4 starts it right after network (S21), not last (S99): on the
+# unit the services between them took ~110 s, so Wi-Fi came up at 298 s. Reapplied when /etc/config/wireless or the
+# LAN changes.
+START=21
 USE_PROCD=1
 
 start_service() {

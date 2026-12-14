@@ -99,13 +99,38 @@ T-emu-9 (`T9_kiln`, image `EMU_T9_IMAGE`) runs T-emu-7's tests on image 3 and ad
 - n302r-para's loops forked ~31 times a second (CPU 71 % sys, 0 % idle) long after the disarm; now it idles after the disarm (see the parachute section).
 - **watchcat reboots the router every 6 h when the WAN is down.** Its default config (watchcat's own, kept as shipped) is `ping_reboot` to 8.8.8.8 with a 6 h period (`watchcat.sh ping_reboot 21600 30 8.8.8.8`): with no WAN cable, or no route to 8.8.8.8, it reboots at about 6 h of uptime, every 6 h. Each reboot arms the parachute again, so without an ssh login within 900 s the router lands in download mode. Leave the WAN connected, or change or remove the watchcat section (System › Watchcat in kiln, or `uci delete watchcat.@watchcat[0]; uci commit watchcat; /etc/init.d/watchcat restart`).
 
+### Image 4 (image 3, polished)
+
+sha256 40e071ea…, 207,919 B free. Image 3 with what the unit showed, built the same way (`DOCKER_ARGS='-e KILN=1' openwrt/image.sh`) from kiln 03d0567 (main, #1–#7), packages-25.12 40286ea and luci-25.12 a82301f. Items marked *provisional* wait for the maintainer's confirmation.
+
+- **Parachute:** arms only on the first boot of a new image, until its first login (decided 14 Dec; "The parachute" below). A kiln login disarms too.
+- **First login** (*provisional*): root's password is stock's web admin password, imported at first boot ("Root login"); a RELEASE=1 image without a key and without that password leaves root empty, as stock OpenWrt does.
+- **watchcat** (*provisional*): no default rule, and while the WAN port has no carrier no rule counts a failure, so an unplugged cable never reboots the router (`openwrt/kiln/feed.sh` patches watchcat.sh).
+- **Defaults** (*provisional*, `95_n302r_defaults`): hostname `n302r`, time zone Asia/Tbilisi; uhttpd without its HTTPS settings (the image has no TLS); no gpio_switch, no packet steering.
+- **Boot** (*provisional*): Wi-Fi starts at S21 instead of S99 (its 30 s delay stays), the kernel logs at loglevel 4, and `/etc/openwrt_release` says 25.12-n302r.4. The image file keeps its old name.
+- **kiln:** the image map has fw3 and no LEDs (the N302R exposes none), so the LED pages are gone; the login page links "Recovery and factory reset" below; kiln's version shows the kiln commit.
+- **Pruned:** urandom-seed (urngd seeds the crng; the image has no cycle counter), dnsmasq without TFTP, dumpfile and loop detection (`openwrt/patches/0005`, *provisional*), BusyBox less, seq, nc and time (*provisional*; cmp stays, the flatfs restore runs it), IPv6 multicast routing and mtdsplit's EROFS root in the kernel.
+
+| | image 3 (39ed9f40) | image 4 | change |
+|---|---:|---:|---:|
+| kernel | 1,626,544 | 1,617,744 | −8,800 (IPV6_MROUTE, MTD_SPLIT_EROFS_ROOT) |
+| squashfs | 1,953,916 | 1,942,452 | −11,464 |
+| image | 3,584,153 | 3,560,401 | −23,752 |
+| free before the flash log | 184,167 | 207,919 | +23,752 |
+
+**Open: kiln's crawl can stall the box.** kiln's `scripts/dev-crawl.ts` (every page, 6 s each) against image 4 in the emulator, three runs: one completed (`32/33 menu entries reachable and error-free`; the one is Status › nftables, whose iptables-save/ip6tables-save 404s LuCI expects on fw4), one got connection resets from port 80 and a page that never loaded while ssh still answered, and one left the box answering no TCP at all, ssh included, until the end of the run. No OOM, no reboot, no segfault in dmesg or syslog; MemAvailable stayed about 9 MB and the load under 1, but syslog shows the box silent for minutes at a time. The real unit did the same on image 3 (no TCP for 26 minutes after one crawl). The cause is still open; a user clicking through pages is far slower than the crawl.
+
+Tests added for image 4: T-emu-7q (and 9q on kiln): after the login the accept record is in flash, a reboot comes up unarmed with no deadline, and a record for another image arms again. 9x: with a fake admin password in the synthetic COMPCS, a `/ubus` session login with it works without any ssh, disarms and writes the record; ssh takes it too, and it is in no log or console.
+
+The squashfs change by item, each file group xz'd on its own (so roughly): dnsmasq −5,172, BusyBox's four applets about −4,300 (five −4,804; cmp came back, +500 squashfs), kiln 03d0567 (smaller i18n, no LED pages) −2,212, urandom-seed −1,872, LuCI 25.12's rpcd-mod-luci about −1,000; the new scripts (parachute record, password import, defaults, watchcat's carrier check) add about 2 KB.
+
 ### Install (TFTP)
 
 The image is `out/openwrt/openwrt-rtl8196e-generic-totolink_n302r-plus-squashfs-cs6c.bin`; `python3 -I tools/webimg.py IMAGE backup/mtd0.bin backup/mtd1.bin backup/mtd2.bin` checks the layout. The stock web upgrade can't take cs6c (it only writes cr6c/r6cr), so every install is TFTP:
 
 1. Download mode: from M3/M5/U6 `para arm && reboot -f` (or the reset button held 5 s); from stock, reset held at power-on.
 2. From the Mac, static 192.168.1.x on a LAN jack: `tftp 192.168.1.6`, `binary`, `put IMAGE`. AUTOBURN writes the section at 0x60000 and reboots (T-emu-7f).
-3. As on M3: login with the key within 900 s, or the deadline sends it back to download mode.
+3. As on M3: login with the key (image 4: or root's password, by ssh or kiln) within 900 s, or the deadline sends it back to download mode. From image 4 only the first boot of a new image is armed.
 
 ### Back to stock
 
@@ -179,16 +204,18 @@ Everything else is as upstream ships it.
 
 ## The parachute (openwrt/feed/n302r-parachute)
 
-- `/lib/preinit/05_n302r_para`: `para arm` first thing in preinit, stage 1.
+- `/lib/preinit/05_n302r_para`: first thing in preinit, stage 1. **From image 4 it arms only an image nobody has logged in to yet** (decided 14 Dec): `para accepted` compares the accept record, the flash log's last 64 bytes (`N5AC` and the cs6c header's start, burn address and length plus the section's checksum), with the running image. No match (the first boot after a flash, until the first login) arms; a match boots unarmed, with no deadline, so an unattended reboot (power cut, watchdog, a watchcat rule) comes back up on its own. Flashing the same image again counts as accepted. The manual ways into download mode stay: the reset button held 5 s while running, and reset held at power-on. Images 1–3 arm on every boot.
 - `/lib/preinit/85_n302r_seedrng`: seedrng credits the build's seed (later boots: the one it saved on the overlay), so dropbear doesn't wait minutes for the crng.
 - procd's own watchdog (30 s, fed every 5 s) replaces U5's BusyBox watchdog: a hung procd ends in download mode.
-- `n302r-para` (procd service, START=11): stages 2 (lan up) and 3 (dropbear listening), the disarm on dropbear's `auth succeeded` in syslog (`Pubkey auth succeeded`, or `Password auth succeeded` once root has a password; the blank-password line `Auth succeeded with blank password` doesn't match, and root's `*` refuses it anyway), and the 900 s deadline. Each step goes to /tmp/para.log and, with the dmesg and syslog tails and every Wi-Fi key filtered out, to the flash log at 0x178000.
+- `n302r-para` (procd service, START=11): stages 2 (lan up) and 3 (dropbear listening), the disarm on the first login, and the 900 s deadline while armed. A login is dropbear's `auth succeeded` in syslog, any case (`Pubkey auth succeeded`, `Password auth succeeded`, and on a RELEASE=1 image with root's empty password `Auth succeeded with blank password`; with root's `*` that one can't happen), or from image 4 a root session in rpcd (`ubus call session list`: a kiln login), so a web-only first login disarms too. The disarm also writes the accept record (`para accept`). Each step goes to /tmp/para.log and, with the dmesg and syslog tails and every Wi-Fi key filtered out, to the flash log at 0x178000.
 - The CPU LED (A6) blinks the stage until the login, then stays on (solid from the start if ARM failed). The reset button (A5) held 5 s re-arms and reboots into download mode; it is read every 2 s (every 0.2 s while held), so a press under 2 s may go unseen. After the disarm (or the deadline) n302r-para only watches the button: its loops sleep on a FIFO read instead of forking `sleep`, since every busybox fork costs this CPU dearly (the unit ran ~31 forks/s and 71 % sys with the old loops; T-emu-7g allows under 15 forks in 10 s).
 - M4's Wi-Fi calls `n302r-para log "wifi: …"` and `n302r-para stage 4 …`.
 
 ### Root login
 
-Root is key-only as shipped (the tt-n302r key; /etc/shadow has `*`, so OpenWrt's dropbear, which otherwise lets root in with an empty password, refuses it). **Set a root password with `passwd` after the first login** if a password login is wanted: from then on dropbear takes the password or the key (RootPasswordAuth on), an empty password is still refused, and a password login disarms the parachute like a key login (T-emu-7a).
+**From image 4, root's password at first boot is stock's web admin password** (provisional): `/etc/uci-defaults/40-n302r-wifi-import` runs `wifi-import -p`, which reads apmib's `USER_PASSWORD` (0xb7) from the same COMPCS block as the Wi-Fi settings and pipes it into `passwd root`, while root has no password yet. So the owner logs in to kiln (and ssh) with the router password they already know, the image and the repo hold no secret, and the password reaches no log (T-emu-9w). The unit's backup has one (tests/test_wifi_import.py checks that without printing it). Without one (empty, missing or with a control character) root stays as below, and the reason is in the flash log as `wifi: import: root password: …`.
+
+Without an imported password, root is key-only on an image with root's key (the tt-n302r key; /etc/shadow has `*`, so OpenWrt's dropbear, which otherwise lets root in with an empty password, refuses it), and empty, as in stock OpenWrt, on a RELEASE=1 image without a key, so someone can log in at all (LAN and Wi-Fi only: the firewall closes WAN; kiln should then insist on a new password, which is kiln's side). **Set a root password with `passwd` after the first login** if a password login is wanted: from then on dropbear takes the password or the key (RootPasswordAuth on), an empty password is still refused, and a password login disarms the parachute like a key login (T-emu-7a).
 
 ### Wi-Fi after the flash
 
@@ -203,6 +230,14 @@ uci delete wireless.radio0.disabled; uci commit wireless && wifi
 ```
 
 Tests: tests/test_wifi_import.py (the helper on the Mac: synthetic blocks with a fake key, every refusal, and the unit's backup decoding without printing anything); T-emu-7w (a synthetic COMPCS in the emulated flash; then, with wlan0 a VLAN on eth0 and tests/test_wifi_rtl8192cd.py's iwpriv, which refuses the MIB names our 8192cd lacks, `wifi up` must reach `up` with H601's MAC).
+
+### Recovery and factory reset
+
+kiln's login page links here (the profile's `recovery`). The N302R has no failsafe mode; it recovers through its bootloader:
+
+- **Settings only:** log in and run `firstboot -y` (below). The image stays; root's password and Wi-Fi come from the stock settings again.
+- **Download mode (any image):** hold reset for 5 s while it runs (tested on the unit), or hold reset while powering on (the bootloader's own path, works in the emulator, not yet checked on the unit: morning checklist 6). The bootloader answers TFTP on 192.168.1.6; put an image there as in "Install (TFTP)": this one again, another OpenWrt image or stock's recovery file ("Back to stock").
+- **A new image** is armed until its first login: without a login (ssh or kiln) within 900 s it returns to download mode by itself.
 
 ### Factory reset
 

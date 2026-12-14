@@ -9,7 +9,11 @@
  *
  * Only WPA/WPA2-PSK with a valid key is written (mode 600, via OUT.tmp and rename); an open, WEP or RADIUS AP, or
  * anything unreadable, exits 1 with the reason on stderr and writes nothing, so Wi-Fi stays off. The key goes only into
- * OUT, never to stdout or stderr. */
+ * OUT, never to stdout or stderr.
+ *
+ * wifi-import -p BOOT prints stock's web admin password (apmib USER_PASSWORD, top level) on stdout for the first
+ * boot's `passwd root`, so root's password is the one the owner already knows; exit 1 and nothing on stdout when it's
+ * empty or has a control character. */
 #include <errno.h>
 #include <fcntl.h>
 #include <stdarg.h>
@@ -25,7 +29,7 @@
 
 enum { SSID = 0x0001, CHANNEL = 0x0002, HIDDEN = 0x0015, DISABLED = 0x0016, ENCRYPT = 0x0019, WPA_AUTH = 0x001c,
        WPA_CIPHER = 0x001d, WPA_PSK = 0x001e, PSK_FORMAT = 0x0024, WPA2_CIPHER = 0x0026, BAND = 0x004a,
-       WMM = 0x0059, BONDING = 0x011c, WLAN_TBL = 0x8065 };
+       WMM = 0x0059, BONDING = 0x011c, USER_PASSWORD = 0x00b7, WLAN_TBL = 0x8065 };
 
 struct field { const unsigned char *v; unsigned len; };
 static struct field row[0x200];
@@ -116,12 +120,14 @@ int main(int argc, char **argv)
 	char ssid[34], key[66], tmp[4096], buf[32];
 	const char *enc, *suite;
 	size_t got, n, pos, tlen = 0;
-	int fd, encrypt, cipher, band, rows = 0;
+	int fd, encrypt, cipher, band, rows = 0, admin = 0;
 	unsigned seen_ssid = 0, sum;
 	FILE *f;
 
 	if (argc != 3)
-		fail("usage: wifi-import BOOT OUT");
+		fail("usage: wifi-import BOOT OUT | wifi-import -p BOOT");
+	if (!strcmp(argv[1], "-p"))
+		argv++, admin = 1;
 	if ((fd = open(argv[1], O_RDONLY)) < 0)
 		fail("%s: %s", argv[1], strerror(errno));
 	got = pread(fd, cs, sizeof cs, CS_OFF);
@@ -143,6 +149,19 @@ int main(int argc, char **argv)
 		fail("COMPCS checksum bad");
 	got = 8 + n - 1; /* the TLVs end at the checksum byte */
 
+	if (admin) {
+		for (pos = 8; pos + 4 <= got; pos += 4 + be(body + pos + 2, 2))
+			if (be(body + pos, 2) == USER_PASSWORD && pos + 4 + be(body + pos + 2, 2) <= got)
+				row[0] = (struct field){ body + pos + 4, be(body + pos + 2, 2) };
+		if (!text(0, tmp, sizeof tmp))
+			fail("no stock admin password");
+		for (n = 0; tmp[n]; n++)
+			if ((unsigned char)tmp[n] < 0x20 || tmp[n] == 0x7f)
+				fail("the stock admin password has a control character");
+		puts(tmp);
+		memset(tmp, 0, sizeof tmp);
+		return fflush(stdout) != 0;
+	}
 	for (pos = 8; pos + 4 <= got; pos += 4 + be(body + pos + 2, 2))
 		if (be(body + pos, 2) == WLAN_TBL) {
 			tbl = body + pos + 4;
