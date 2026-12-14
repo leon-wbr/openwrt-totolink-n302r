@@ -1,0 +1,14 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# rpcd exec plugin. "fork" spawns short-lived children, which inherit whatever pipe read ends rpcd
+# has open at that moment. "bg" behaves like an init script starting a daemon: a background
+# process keeps the plugin's stdout open and writes to it after the plugin has exited.
+case $1 in
+list) echo '{"fork":{},"bg":{}}' ;;
+call)
+	case $2 in
+	fork) awk 'BEGIN { printf "{\"n\":%d}\n", 42 }' ;;
+	bg) (sleep 1; echo late) & echo '{}' ;;
+	esac
+	;;
+esac

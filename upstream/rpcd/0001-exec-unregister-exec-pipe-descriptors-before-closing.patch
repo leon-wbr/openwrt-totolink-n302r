@@ -1,0 +1,60 @@
+From 1a7e3fb773efaea59e64d468783bf0ba555b1327 Mon Sep 17 00:00:00 2001
+From: Leon Weber <8378241+leon-wbr@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 02:55:21 +0400
+Subject: [PATCH] exec: unregister exec pipe descriptors before closing them
+
+rpc_exec_process_cb() closes the stdout/stderr read descriptors while
+they are still registered with uloop. The pipes are created without
+O_CLOEXEC, so children of other exec calls forked in the meantime hold
+copies of the read ends. Closing rpcd's descriptor then does not remove
+the epoll registration, which keeps pointing at the ustream_fd inside
+the exec context. The later ustream_free() in rpc_exec_reply() cannot
+remove it either: the fd is -1 by then, so epoll_ctl(EPOLL_CTL_DEL)
+fails, and the context is freed.
+
+If the plugin left a process behind that still writes to its stdout or
+stderr (a daemon started from an init script, a backgrounded command),
+the next event on that pipe makes uloop_fetch_events() write to and
+call into the freed context. With AddressSanitizer:
+
+  ERROR: AddressSanitizer: heap-use-after-free
+  WRITE of size 1
+    #0 uloop_fetch_events libubox/uloop-epoll.c:86
+    #1 uloop_run_events libubox/uloop.c:229
+    #2 uloop_run_timeout libubox/uloop.c:746
+    #4 main rpcd/main.c:131
+  freed by thread T0 here:
+    #1 rpc_exec_reply rpcd/exec.c:155
+    #2 rpc_exec_reply_cb rpcd/exec.c:164
+
+It takes concurrent calls to exec plugins, one of which leaves a
+process behind that writes to its output after the plugin has exited.
+Under such load the rpcd of OpenWrt 25.12.6 (armsr-armv8) dies with
+SIGSEGV within a minute; without the leftover process it does not.
+
+Delete the descriptors from uloop before closing them.
+---
+ exec.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/exec.c b/exec.c
+index 2f2da7b..426c50b 100644
+--- a/exec.c
++++ b/exec.c
+@@ -193,6 +193,13 @@ rpc_exec_process_cb(struct uloop_process *p, int stat)
+ 	ustream_poll(&c->opipe.stream);
+ 	ustream_poll(&c->epipe.stream);
+ 
++	/* Unregister the descriptors before closing them.  Children of other
++	 * concurrent calls may have inherited the read ends, in which case
++	 * close() leaves the epoll registration in place, still pointing into
++	 * this context after rpc_exec_reply() has freed it. */
++	uloop_fd_delete(&c->opipe.fd);
++	uloop_fd_delete(&c->epipe.fd);
++
+ 	close(c->opipe.fd.fd);
+ 	close(c->epipe.fd.fd);
+ 
+-- 
+2.54.0 (Apple Git-157)
+
