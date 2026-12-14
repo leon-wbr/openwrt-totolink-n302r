@@ -22,6 +22,8 @@ J=$G/3-Main-SoC-Realtek-RTL8196E/32-Kernel
 L=$G/1-Build-Environment/10-lexra-toolchain/patches
 T=$O/target/linux/rtl8196e
 export FORCE_UNSAFE_CONFIGURE=1
+# ours only: gnulib's maint.mk (autoconf's GNUmakefile) takes an exported RELEASE=1 as version 1, and libtool rejects it
+export -n RELEASE
 
 [ -d $O/.git ] || git clone -q --no-checkout $SRC $O
 cd $O
