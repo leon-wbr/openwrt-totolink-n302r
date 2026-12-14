@@ -173,6 +173,8 @@ class WifiImport(unittest.TestCase):
         _, cfg, _ = self.run_on(flash([wlan_row(encrypt=2, wpa=1, wpa2=0, band=1)]))
         self.assertIn("encryption 'psk+tkip'", cfg)
         self.assertIn("htmode 'NOHT'", cfg)
+        _, cfg, _ = self.run_on(flash([wlan_row(encrypt=6, wpa2=3)]))
+        self.assertIn("encryption 'psk-mixed+tkip+ccmp'\n", cfg)
 
     def test_only_the_first_row_is_wlan0(self):
         _, cfg, _ = self.run_on(flash([wlan_row(), wlan_row(ssid=b"N302R1", key=b"other-key-for-row-2")]))

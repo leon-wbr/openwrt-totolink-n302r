@@ -113,7 +113,7 @@ int main(int argc, char **argv)
 {
 	static unsigned char cs[CS_MAX], body[BODY_MAX];
 	unsigned char *tbl = NULL;
-	char ssid[34], key[66], tmp[4096], buf[16];
+	char ssid[34], key[66], tmp[4096], buf[32];
 	const char *enc, *suite;
 	size_t got, n, pos, tlen = 0;
 	int fd, encrypt, cipher, band, rows = 0;
