@@ -22,6 +22,15 @@ Documentation, configuration and data files get no header. Sources that are copi
 
 Files we took from others keep their headers untouched: no SPDX lines are added to them. For Realtek's driver, `drivers/rtl8192cd/LICENSING` lists each file with the licence its own header states, and its copyright holder. A file whose header grants no licence takes the licence Realtek states in its own published copies of that file: a copy with a header that matches it nearly line for line, or, for the halmac and phydm libraries, an identical copy in a Realtek release whose later revisions carry the header ([evidence](provenance.md#licence-evidence)). Otherwise it is `LicenseRef-Realtek-unspecified`, never GPL by assumption, and the Wi-Fi firmware is `LicenseRef-Realtek-firmware`.
 
+## The Realtek driver
+
+`drivers/rtl8192cd/` is Realtek's driver, from Realtek's GPL SDK, and it declares itself GPL to the kernel.
+
+- About a third of its files carry a GPL version 2 header.
+- Another third carry none, but Realtek publishes the same files with that header elsewhere (its halmac and phydm libraries, power sequences and register tables), so they are GPL version 2 too ([evidence](provenance.md#licence-evidence)).
+- The rest, among them the WlanHAL core, carry only a Realtek copyright line or nothing, and no licensed copy was found. They are marked [unspecified](../LICENSES/LicenseRef-Realtek-unspecified), not GPL. If Realtek objected, this directory is the part that would come out.
+- The Wi-Fi firmware files in `drivers/rtl8192cd/WlanHAL/Data/8192E/` are redistributed as shipped in Realtek's SDK, without a licence statement of their own. They are not the firmware in linux-firmware ([note](../drivers/rtl8192cd/WlanHAL/Data/8192E/FIRMWARE.md), [marking](../LICENSES/LicenseRef-Realtek-firmware)).
+
 ## Licence texts
 
 `LICENSES/` holds one file per licence, named like OpenWrt's and the kernel's (`GPL-2.0`, `MIT`), without an extension. Each starts with their preamble:
