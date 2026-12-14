@@ -1,6 +1,6 @@
 # The rtl8196e emulator
 
-A QEMU machine that boots the N302R Plus V3's real 4 MiB flash ([hardware versions](hardware-versions.md)) from the reset vector, through the stock bootloader, so that failure modes of the one-shot OpenWrt flash can be caught on the Mac first. It is QEMU 11.1.4 with the patches in `emu/qemu/` (0001 the CPU and board, 0002 a cable per port, 0003 U6's L2 toCPU filter and EN25Q32A): a Lexra CPU mode in `target/mips` and a board in `hw/mips/rtl8196e*.c`.
+A QEMU machine that boots the N302R Plus V3's real 4 MiB flash ([hardware versions](hardware-versions.md)) from the reset vector, through the stock bootloader, so that failure modes of the one-shot OpenWrt flash can be caught on the Mac first. It is QEMU 11.1.4 with the patches in `emu/qemu/` (0001 the CPU and board, 0002 a cable per port, 0003 U6's L2 toCPU filter and EN25Q32A, 0004 an interrupt pending when IEc is set is taken): a Lexra CPU mode in `target/mips` and a board in `hw/mips/rtl8196e*.c`.
 
 ```sh
 reeve heavy --priority low -- emu/build-qemu.sh   # clone, patch, build on the build volume (/Volumes/totolink-build/emu)
@@ -56,7 +56,7 @@ Known cosmetic difference: the bootloader's MHz figure (`[16bit](2923MHz)`) come
 | mul, tge/teq/…, rdhwr | SIGILL (T1b) | Reserved Instruction |
 | clz/clo, branch-likely, pref, SPECIAL3, eret, wait | not in the Lexra opcode table (jnilo1 binutils patch) | Reserved Instruction |
 | mad/madu/msub/msubu, mflxc0/mtlxc0, CP3 moves | Lexra opcodes | run |
-| sleep | halts until an unmasked interrupt is pending, even with IEc clear (6.18 idles with interrupts off) | same (Config7.WII); a sleep in a branch delay slot (GAS puts it after `jr ra`) halts at the branch target |
+| sleep | halts until an unmasked interrupt is pending, even with IEc clear (6.18 idles with interrupts off) | same (Config7.WII); a sleep in a branch delay slot (GAS puts it after `jr ra`) halts at the branch target. An `mtc0 Status` or `rfe` that sets IEc while an interrupt is pending leaves the TB loop, so the interrupt is taken (0004). Without that the idle loop livelocked: it woke, enabled interrupts and slept again for minutes, and all guest TCP stopped |
 | Exceptions | R3000: KUo/IEo/KUp/IEp/KUc/IEc stack, `rfe`, UTLB vector 0x80000000, general 0x80000080 (BEV: 0xbfc00100/0x180) | same (`lexra_helper.c`); CP0_Status keeps an R4000 mirror so QEMU's generic code is unchanged |
 | TLB | 32 R3000 entries (EntryHi VPN/ASID<<6, EntryLo PFN/N/D/V/G), Random 31..8 | same |
 | Vectored interrupts | ESTATUS/ECAUSE IP8..15, jump to INTVEC + 8·n | same; IP15 wins |
