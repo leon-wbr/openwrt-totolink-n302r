@@ -86,7 +86,7 @@ jobs:
 
       - name: Build (openwrt/build.sh, KILN=0 RELEASE=1)
         run: |
-          docker run --rm -e KILN=0 -e RELEASE=1 -e JOBS=$(($(nproc) + 1)) -v "$PWD/w:/w" -v "$PWD/repo:/r" \
+          docker run --rm -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0="*" -e KILN=0 -e RELEASE=1 -e JOBS=$(($(nproc) + 1)) -v "$PWD/w:/w" -v "$PWD/repo:/r" \
             totolink-openwrt-build bash /r/openwrt/build.sh 2>&1 | tee build.log
           grep -q '^ISA gate: ' build.log && grep -qx OPENWRT_OK build.log
 
