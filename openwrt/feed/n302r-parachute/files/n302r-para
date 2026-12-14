@@ -24,7 +24,12 @@ stage() { [ "$(cat $STAGE 2>/dev/null)" = 0 ] || echo "$1" >$STAGE; shift; log "
 armed() { para status | grep -qE 'x[rs]6c'; }
 
 reg() { devmem "$1" 32 $(( $(devmem "$1") $2 )); }
-led() { if [ "$1" = on ]; then reg $PABCD_DAT '& ~0x40'; else reg $PABCD_DAT '| 0x40'; fi; }
+# the kernel's gpio-leds owns A6 where it has one: brightness through sysfs (a write, no fork), else the register
+LED=/sys/class/leds/cpu/brightness
+led() {
+	if [ -e $LED ]; then if [ "$1" = on ]; then echo 1 >$LED; else echo 0 >$LED; fi
+	elif [ "$1" = on ]; then reg $PABCD_DAT '& ~0x40'; else reg $PABCD_DAT '| 0x40'; fi
+}
 lexra() { grep -qs rtl8196e /proc/device-tree/compatible; }
 # a sleep without a fork (each busybox fork+exec costs this CPU dearly): a read that times out on a FIFO nobody writes
 pause() { read -r -t "$1" _ <>/tmp/para.fifo; }
@@ -45,6 +50,8 @@ blinker() {
 		pause 2
 	done
 	led on
+	# then the LED page's settings (/etc/config/system led sections), which the blinker's writes cleared
+	uci -q get system.@led[0] >/dev/null && /etc/init.d/led restart
 }
 
 # reset button (GPIO A5, active low): held 5 s re-arms and reboots into download mode; ignored until seen released.

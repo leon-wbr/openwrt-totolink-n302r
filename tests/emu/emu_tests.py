@@ -1071,7 +1071,8 @@ class T7_openwrt(T5_u5):
     def test_g_led_shows_each_phase_and_the_login(self):
         """The CPU LED blinks the stage (1 preinit, 2 lan, 3 dropbear) and stays on once logged in. Then n302r-para
         only watches the button: the unit ran ~31 forks/s with its loops, so under 15 in 10 s (the measurement's own
-        two included)."""
+        two included). The LED is the kernel's (gpio-leds, /sys/class/leds/cpu) and n302r-para writes it there, so
+        sysfs agrees with the pin, and the timer trigger blinks A6."""
         e = self.boot_armed("t7led")
         try:
             emu.ssh_banner()
@@ -1098,6 +1099,15 @@ class T7_openwrt(T5_u5):
                          "a=$(p); sleep 10; echo $(( $(p) - a ))")
             print("forks in 10 s after the login:", r.stdout)
             self.assertLess(int(r.stdout), 15)
+            L = "/sys/class/leds/cpu"
+            r = self.ssh(f"cat {L}/brightness {L}/trigger")
+            print("LED class:", r.stdout, r.stderr)
+            self.assertEqual(r.stdout.split()[0], "1")                  # lit, as the pin
+            for t in ("timer", "heartbeat", "default-on", "netdev", "activity"):
+                self.assertIn(t, r.stdout)
+            t_timer = time.time()
+            self.assertEqual(self.ssh(f"echo timer > {L}/trigger && sleep 6 && echo none > {L}/trigger").returncode, 0)
+            self.assertGreater(len([t for t, _ in e.led() if t > t_timer]), 6)
         finally:
             e.stop()
             print("\n--- T-emu-7led console tail ---\n" + e.tail(20))
