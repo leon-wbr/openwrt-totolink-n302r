@@ -752,6 +752,7 @@ class T8_m2(unittest.TestCase):
     ssh = T5_u5.ssh
     boot_armed = T3_openwrt.boot_armed
     wait_magic = T3_openwrt.wait_magic
+    ARMED, DISARMED = T3_openwrt.ARMED, T3_openwrt.DISARMED
 
     def setUp(self):
         if not (self.kernel / "vmlinuz.bin").exists() or not self.donor.exists():
