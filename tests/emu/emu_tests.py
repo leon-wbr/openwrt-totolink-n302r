@@ -1454,13 +1454,13 @@ class T9_kiln(T7_openwrt):
         e = self.boot_armed("t9u")
         try:
             r = self.ssh("printf 'kiln-emu\\nkiln-emu\\n' | passwd root >/dev/null 2>&1; "
-                         "ls /usr/sbin/miniupnpd /etc/init.d/watchcat /www/kiln/app.js; free; df -k /overlay")
+                         "ls /usr/sbin/miniupnpd /etc/init.d/watchcat /www/kiln/m/iapp.js; free; df -k /overlay")
             print(r.stdout, r.stderr)
             self.assertEqual(r.returncode, 0, r.stderr)
             page = emu.http_get("/", port=emu.HTTP_PORT)
             self.assertIn(b"200 OK", page.split(b"\r\n")[0])
-            self.assertIn(b"/kiln/app.js", page)
-            self.assertIn(b"200 OK", emu.http_get("/kiln/app.js", port=emu.HTTP_PORT).split(b"\r\n")[0])
+            self.assertIn(b"/kiln/m/iapp.js", page)
+            self.assertIn(b"200 OK", emu.http_get("/kiln/m/iapp.js", port=emu.HTTP_PORT).split(b"\r\n")[0])
             login = self.ubus("session", "login", {"username": "root", "password": "kiln-emu"})
             sid = login["result"][1]["ubus_rpc_session"]
             board = self.ubus("system", "board", {}, sid=sid)
@@ -1469,12 +1469,12 @@ class T9_kiln(T7_openwrt):
             self.assertIn("model", board["result"][1])
             self.assertEqual(self.ubus("session", "login", {"username": "root", "password": "wrong"})["result"][0], 6)
             # The Overview's cards: LuCI lists them with fs.list over /ubus, but kiln bundles them, so rpcd finds no
-            # such directory and kiln's fs.list (ecc90b7) answers from app.js's module registry instead.
+            # such directory and kiln's fs.list answers from iapp.js's module registry instead.
             inc = "/www/luci-static/resources/view/status/include"
             listing = self.ubus("file", "list", {"path": inc}, sid=sid)
-            app = emu.http_get("/kiln/app.js", port=emu.HTTP_PORT)
+            app = emu.http_get("/kiln/m/iapp.js", port=emu.HTTP_PORT)
             cards = sorted(set(re.findall(rb"view\.status\.include\.(\w+)", app)))
-            print("file list", inc, listing["result"], "app.js cards:", b" ".join(cards).decode())
+            print("file list", inc, listing["result"], "iapp.js cards:", b" ".join(cards).decode())
             self.assertEqual(listing["result"][0], 4)
             self.assertIn(rb"\/luci-static\/resources\/(.+?)\/?$/.exec", app)   # kiln's fs.list of bundled modules
             self.assertEqual(cards, [b"10_system", b"20_memory", b"25_storage", b"29_ports", b"30_network",
@@ -1482,6 +1482,35 @@ class T9_kiln(T7_openwrt):
         finally:
             e.stop()
             print("\n--- T-emu-9u console tail ---\n" + e.tail(20))
+
+    def test_stall_diagnostics(self):
+        e = self.boot_armed("t9diag")
+        try:
+            def get(path):
+                response = emu.http_get(path, port=emu.HTTP_PORT)
+                headers, body = response.split(b"\r\n\r\n", 1)
+                self.assertIn(b"200 OK", headers)
+                self.assertLessEqual(len(body), 1024)
+                print(path, "200 OK", len(body), "bytes")
+                return body
+
+            emu.ssh_banner()
+            slot = int(get("/ring/latest"))
+            sample = get(f"/ring/{slot}")
+            print(sample.decode())
+            self.assertIn(b"memsample:", sample)
+            count = int(get("/snapshot/count"))
+            snapshot = b"".join(get(f"/snapshot/{i}") for i in range(count))
+            addresses = [0x1b806100, *range(0x1b806110, 0x1b806180, 4)]
+            for addr in addresses:
+                self.assertRegex(snapshot, rb"(?m)^%#x 0x[0-9a-fA-F]{8}$" % addr)
+            self.assertIn(b"MemTotal:", snapshot)
+            self.assertIn(b"eth0:", snapshot)
+            print("29 register reads, meminfo and net/dev OK")
+            time.sleep(6)
+            self.assertNotEqual(slot, int(get("/ring/latest")))
+        finally:
+            e.stop()
 
     def test_x_stock_admin_password_logs_in_to_kiln_and_disarms(self):
         """Image 4: root's password at first boot is stock's web admin password (here a fake in the synthetic COMPCS),
@@ -1508,7 +1537,8 @@ class T9_kiln(T7_openwrt):
                 self.assertLess(time.time(), end, "no accept record after the web login")
                 time.sleep(2)
             self.assertEqual(self.root_password_ssh(e, pw, "true").returncode, 0)   # ssh takes it too
-            r = self.ssh("cat /tmp/para.log; logread")
+            r = self.root_password_ssh(e, pw, "cat /tmp/para.log; logread")
+            self.assertEqual(r.returncode, 0, r.stderr)
             log = self.flash_log(e).decode(errors="replace")
             self.assertIn("root password: stock's admin password", log)
             for where, text in (("para.log, syslog", r.stdout), ("flash log", log),
