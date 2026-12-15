@@ -19,20 +19,24 @@ Major Change History:
 #include "../../HalPrecomp.h"
 #endif
 
+#ifdef TESTCHIP_SUPPORT
 #include "../../../data_AGC_TAB_8192E.c"
 #include "../../../data_MAC_REG_8192E.c"
 #include "../../../data_PHY_REG_8192E.c"
 //#include "../../../data_PHY_REG_1T_8192E.c"
 #include "../../../data_PHY_REG_MP_8192E.c"
 #include "../../../data_PHY_REG_PG_8192E.c"
+#endif
 #ifdef TXPWR_LMT_92EE
 #include "../../../data_PHY_REG_PG_8192E_new.c"
 #endif
+#ifdef TESTCHIP_SUPPORT
 #include "../../../data_RadioA_8192E.c"
 #include "../../../data_RadioB_8192E.c"
 #if IS_EXIST_PCI
 #include "../../../data_rtl8192Efw.c"
 //#include "data_RTL8192EFW_Test_T.c"
+#endif
 #endif
 
 // High Power
@@ -69,11 +73,13 @@ Major Change History:
 #endif
 #endif
 // B-cut
+#ifdef TESTCHIP_SUPPORT
 #include "../../../data_MAC_REG_8192Eb.c"
 #include "../../../data_PHY_REG_8192Eb.c"
 #if IS_EXIST_PCI
 #include "../../../data_RadioA_8192Eb.c"
 #include "../../../data_RadioB_8192Eb.c"
+#endif
 #endif
 //
 
@@ -128,6 +134,7 @@ Major Change History:
 	u1Byte *data_##dst##_start = &data_##src[0]; \
 	u1Byte *data_##dst##_end   = &data_##src[sizeof(data_##src)];
 
+#ifdef TESTCHIP_SUPPORT
 VAR_MAPPING(AGC_TAB_8192E, AGC_TAB_8192E);
 VAR_MAPPING(MAC_REG_8192E, MAC_REG_8192E);
 VAR_MAPPING(PHY_REG_8192E, PHY_REG_8192E);
@@ -138,6 +145,7 @@ VAR_MAPPING(RadioA_8192E, RadioA_8192E);
 VAR_MAPPING(RadioB_8192E, RadioB_8192E);
 #if IS_EXIST_PCI
 VAR_MAPPING(rtl8192Efw, rtl8192Efw);
+#endif
 #endif
 
 #ifdef TXPWR_LMT_92EE
@@ -192,11 +200,13 @@ VAR_MAPPING(AGC_TAB_8192E_extlna_type3, AGC_TAB_8192E_extlna_type3);
 #endif
 
 // B-cut
+#ifdef TESTCHIP_SUPPORT
 VAR_MAPPING(MAC_REG_8192Eb, MAC_REG_8192Eb);
 VAR_MAPPING(PHY_REG_8192Eb, PHY_REG_8192Eb);
 #if IS_EXIST_PCI
 VAR_MAPPING(RadioA_8192Eb, RadioA_8192Eb);
 VAR_MAPPING(RadioB_8192Eb, RadioB_8192Eb);
+#endif
 #endif
 
 // MP

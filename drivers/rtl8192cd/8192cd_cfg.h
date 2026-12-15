@@ -361,7 +361,7 @@
 //-------------------------------------------------------------
 // Support 8188C/8192C test chip
 //-------------------------------------------------------------
-#if !defined(CONFIG_RTL8196B_GW_8M) && !defined(__OSK__) && !defined(__ECOS)//&&!defined(CONFIG_RTL_92D_SUPPORT)
+#if !defined(CONFIG_RTL8196B_GW_8M) && !defined(__OSK__) && !defined(__ECOS) && !defined(CONFIG_RTL_8196E)//&&!defined(CONFIG_RTL_92D_SUPPORT)
 #define TESTCHIP_SUPPORT
 #endif
 
