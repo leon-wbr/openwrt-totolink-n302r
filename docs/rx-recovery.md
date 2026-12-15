@@ -1,14 +1,4 @@
-# RTL8196E RX recovery
-
-## A lost notification
-
-T-emu-9rx masks CPUIIMR in a disposable guest, fills ring 0 through a local UDP forward, clears the RX and runout status bits and verifies packet-header runout in the QEMU trace. It checks that RX_DONE is enabled again before opening another SSH connection. Incoming traffic could otherwise reassert runout and hide the failure. Run just this test with `EMU_T9_IMAGE=/path/to/image.bin python3 -m unittest tests.emu.emu_tests.T9_kiln.test_rx_after_lost_interrupt`.
-
-The ISR acknowledges enabled bits and masks interrupts for NAPI. Poll returns the mbuf before the packet header and clears both runout indications on refill and completion. The one-second watchdog previously needed three consecutive samples of packet-header runout. It missed a CPU-owned head if status had already been cleared. It now schedules the existing NAPI path on that ownership check and also accepts mbuf runout (bit 16) in the persistent-status fallback. The timer never edits a descriptor. No new interrupt is unmasked.
-
-This reproduces a lost notification by injection. In three earlier Dashboard stalls both descriptors were CPU-owned, and watchdog feed writes also stopped. A stopped guest timer would prevent this fallback from running. The traces alone cannot establish that the same mechanism caused those stalls or the size limit on the unit.
-
-## Switch setup
+# RTL8196E switch flow control
 
 The source is the [RTL819x SDK mirror](https://github.com/vankel/rtl819x-SDK/tree/09d81d0b4aeb089064563a9457f356ecddb6f3b9/rtl819x/linux-2.6.30/drivers/net/rtl819x). Offsets and masks come from `AsicDriver/rtl865xc_asicregs.h`. Apply these settings before DMA and TRXRDY on every start, preserving unrelated bits.
 

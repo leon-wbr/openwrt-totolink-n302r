@@ -22,7 +22,7 @@ if [ ! -f "$K/Makefile" ]; then
   rm -rf "$K.tmp"
   rsync -a --exclude '*.o' --exclude '*.a' --exclude '.*.cmd' --exclude '*.ko' --exclude '/vmlinux*' "$S"/ "$K.tmp"/
   make -s -C "$K.tmp" mrproper
-  for p in n302r-board drivers-irqchip-rtl819x-pcie-irq rtl8196e-eth-{all-member-ports,flow-control,wan-port,watchdog-rx}; do
+  for p in n302r-board drivers-irqchip-rtl819x-pcie-irq rtl8196e-eth-{all-member-ports,flow-control,wan-port}; do
     patch -d "$K.tmp" -p1 -f --no-backup-if-mismatch < "$T/patches/$p.patch"
   done
   mv "$K.tmp" "$K"

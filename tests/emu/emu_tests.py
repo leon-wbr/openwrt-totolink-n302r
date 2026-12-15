@@ -1412,33 +1412,6 @@ class T9_kiln(T7_openwrt):
                 r += chunk
         return json.loads(r.split(b"\r\n\r\n", 1)[1])
 
-    def test_rx_after_lost_interrupt(self):
-        """T-emu-9rx: a full ring must drain even after losing the runout indication."""
-        e = self.boot_armed("t9rx")
-        try:
-            emu.ssh_banner()
-            time.sleep(5)  # let the banner connection close and its TX reclaim timer expire
-            port = emu._BASE + 82
-            self.assertNotIn("Error", e.hmp(f"hostfwd_add lan udp:127.0.0.1:{port}-192.168.1.1:9999"))
-            e.send("\n")
-            e.expect(r"root@[^ ]+:.*# ", 30)
-            e.send("devmem 0x18010028 32 0 && echo irq-off-ok\n", delay=0.002)
-            e.expect(r"\nirq-off-ok", 5)
-            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-                for _ in range(512):
-                    sock.sendto(b"rx", ("127.0.0.1", port))
-            e.send("devmem 0x1801002c 32 0x7f01f8 && echo cleared-ok\n", delay=0.002)
-            e.expect(r"\ncleared-ok", 10)
-            time.sleep(3)
-            # The watchdog can clear CPUIISR before the console reads it.
-            self.assertIn(b"nic: rx runout", (e.dir / "qemu.log").read_bytes())
-            e.send("devmem 0x18010028\n")
-            mask = int(e.expect(r"\n(0x[0-9a-fA-F]{8})", 5)[1], 16)
-            self.assertTrue(mask & (1 << 3), "RX interrupts still masked")
-            self.assertEqual(self.ssh("echo alive", timeout=15).stdout.strip(), "alive")
-        finally:
-            e.stop()
-
     def test_u_kiln_on_port_80_and_a_ubus_login_reaches_rpcd(self):
         e = self.boot_armed("t9u")
         try:
