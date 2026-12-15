@@ -1,0 +1,30 @@
+--- a/drivers/net/ethernet/rtl8196e-eth/rtl8196e_regs.h
++++ b/drivers/net/ethernet/rtl8196e-eth/rtl8196e_regs.h
+@@ -108,6 +108,11 @@
+ /* PHY/MAC registers */
+ #define PCRP0     (0x004 + PCRAM_BASE)
+ #define PSRP0     (0x028 + PCRAM_BASE)
++#define MACCR     (0x000 + SWMACCR_BASE)
++#define CF_FCDSC_MASK (0x7f << 4)
++#define FCCR0     (SWCORE_BASE + 0x45d0)
++#define FCCR1     (SWCORE_BASE + 0x45d4)
++
+ #define MDCIOCR   (0x004 + SWMACCR_BASE)
+ #define MDCIOSR   (0x008 + SWMACCR_BASE)
+ 
+--- a/drivers/net/ethernet/rtl8196e-eth/rtl8196e_hw.c
++++ b/drivers/net/ethernet/rtl8196e-eth/rtl8196e_hw.c
+@@ -877,6 +877,13 @@
+ void rtl8196e_hw_start(struct rtl8196e_hw *hw)
+ {
+ 	u32 icr = TXCMD | RXCMD | BUSBURST_32WORDS | MBUF_2048BYTES | EXCLUDE_CRC;
++
++	/* RTL8196E SDK: allow 48 pages for traffic in flight after PAUSE. */
++	rtl8196e_writel((rtl8196e_readl(MACCR) & ~CF_FCDSC_MASK) | (48 << 4), MACCR);
++	/* Six queues per port, including the CPU port (6). */
++	rtl8196e_writel(rtl8196e_readl(FCCR0) | 0x3f3f3f3f, FCCR0);
++	rtl8196e_writel(rtl8196e_readl(FCCR1) | 0x003f3f3f, FCCR1);
++
+ 	rtl8196e_writel(icr, CPUICR);
+ 	/* Start TX/RX after rings and CPUICR are set */
+ 	rtl8196e_writel(TRXRDY, SIRR);
