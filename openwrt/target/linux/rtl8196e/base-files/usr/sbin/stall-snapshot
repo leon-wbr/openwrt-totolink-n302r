@@ -1,0 +1,22 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+set -e
+mkdir -p /tmp/stall/snapshot
+cd /tmp/stall
+tmp=raw.$$
+trap 'rm -f "$tmp"' EXIT
+{
+	for offset in 00 10 14 18 1c 20 24 28 2c 30 34 38 3c 40 44 48 4c 50 54 58 5c 60 64 68 6c 70 74 78 7c; do
+		addr=0x1b8061$offset
+		printf '%s ' "$addr"
+		devmem "$addr" 32
+	done
+	cat /proc/meminfo /proc/net/dev
+} >"$tmp"
+awk '{
+	if (bytes + length + 1 > 960) { page++; bytes = 0 }
+	print > ("snapshot/" (page+0))
+	bytes += length + 1
+}
+END { print page+1 > "snapshot/count" }' "$tmp"
+mv "$tmp" /tmp/stall/latest

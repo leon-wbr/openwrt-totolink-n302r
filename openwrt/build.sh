@@ -42,7 +42,8 @@ fi
 for p in /r/openwrt/patches/*.patch; do git apply "$p"; done
 
 rm -rf $T && rsync -a /r/openwrt/target/linux/rtl8196e/ $T/ && cp -p /r/tools/webimg.py $T/image/
-mkdir -p $T/patches-6.18 $T/files-6.18
+mkdir -p $T/patches-6.18 $T/files-6.18 $T/base-files/www
+for name in ring snapshot; do ln -s /tmp/stall/$name "$T/base-files/www/$name"; done
 for p in "$J"/patches-6.18/*.patch; do cp -p "$p" "$T/patches-6.18/0$(basename "$p")"; done
 for p in /r/toolchain/kernel/patches/*.patch; do cp -p "$p" "$T/patches-6.18/9$(basename "$p")"; done
 rsync -a "$J"/files-6.18/ $T/files-6.18/
@@ -106,6 +107,7 @@ for p in ${KILN:+$KP}; do grep -qx "CONFIG_PACKAGE_$p=y" .config || { echo "conf
 make package/libs/toolchain/clean >/dev/null  # libc and libgcc are copied from the toolchain: a rebuilt musl (-Os) alone doesn't repackage them
 [ $# -gt 0 ] || set -- world
 [ "$1" = setup ] && exit 0
+rm -f bin/targets/rtl8196e/generic/*cs6c.bin  # an earlier build's image (another name) would be copied out below too
 for step in "$@"; do
   make -j${JOBS:-3} "$step" || { make -j1 V=s "$step" 2>&1 | tail -n 80; exit 1; }
 done

@@ -34,6 +34,44 @@ def needs_qemu(cls):
 
 
 @needs_qemu
+class T1_irq(unittest.TestCase):
+    def test_pending_irq_after_sleep(self):
+        """T-emu-1irq: take a pending interrupt when Status.IEc is restored."""
+        flash = bytearray(emu.FLASH_SIZE)
+        # Warm the translated block following mtc0, then repeat with IP0 pending.
+        code = [
+            0x3c0bb800, 0x356b2000,  # t3 = UART0
+            0x3c080040, 0x35080100,  # t0 = BEV | IM0
+            0x35090001,             # t1 = t0 | IEc
+            0x340a0000,             # t2 = 0
+            0x40896000,             # enable: mtc0 t1, Status
+            0x40886000,             # mtc0 t0, Status (must not get here on second pass)
+            0x15400005, 0x340a0100, # bnez t2, missed / t2 = IP0
+            0x408a6800,             # mtc0 t2, Cause
+            0x42000038,             # sleep with IEc clear
+            0x1000fff9, 0,          # b enable / nop
+        ]
+        struct.pack_into(f">{len(code)}I", flash, 0, *code)
+        # BEV exception vector. Only an interrupt at the instruction after
+        # the enable counts. Reject a trap or a late interrupt.
+        vector = [
+            0x400d6800, 0x400e7000,  # mfc0 t5, Cause / mfc0 t6, EPC
+            0x31ad007c,             # t5 = ExcCode bits
+            0x3c0fbfc0, 0x35ef001c, # t7 = reset vector + 7 words
+            0x15cf0007, 0,          # bne t6, t7, fail / nop
+            0x15a00005, 0,          # bnez t5, fail / nop
+        ]
+        struct.pack_into(f">{len(vector)}I", flash, 0x180, *vector)
+        passed = 0x180 + 4 * len(vector)
+        for offset, marker in ((len(code) * 4, "F"), (passed, "P"), (passed + 16, "F")):
+            struct.pack_into(">4I", flash, offset, 0x340c0000 | ord(marker), 0xa16c0000, 0x1000ffff, 0)
+        e = emu.Emu(flash, emu.run_dir("t1irq"))
+        try:
+            self.assertEqual(e.expect("[FP]", 5)[0], b"P")
+        finally:
+            e.stop()
+
+
 class T1_stock_boot(unittest.TestCase):
     """The stock flash boots through the stock bootloader and 2.6.30 to the stock userland."""
 
@@ -303,10 +341,16 @@ class T5_u5(T3_openwrt):
     key = Path.home() / ".ssh/tt-n302r"
 
     def ssh(self, cmd, timeout=120):
-        return subprocess.run(["ssh", "-i", str(self.key), "-p", str(emu.SSH_PORT), "-o", "BatchMode=yes",
-                               "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
-                               "-o", "ConnectTimeout=60", "root@127.0.0.1", cmd],
-                              capture_output=True, text=True, timeout=timeout)
+        def run():
+            return subprocess.run(["ssh", "-i", str(self.key), "-p", str(emu.SSH_PORT), "-o", "BatchMode=yes",
+                                   "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+                                   "-o", "ConnectTimeout=60", "root@127.0.0.1", cmd],
+                                  capture_output=True, text=True, timeout=timeout)
+        r = run()
+        if r.returncode == 255 and "kex_exchange_identification" in r.stderr:   # slirp took it, dropbear isn't up yet
+            emu.ssh_banner()
+            r = run()
+        return r
 
     def flash_log(self, e):
         return e.flash_now()[LOG_OFF:LOG_OFF + 0x8000]
@@ -880,6 +924,27 @@ class T7_openwrt(T5_u5):
             e.stop()
             print("\n--- T-emu-7w console tail ---\n" + e.tail(20))
 
+    def test_y_lan_events_leave_wifi_up(self):
+        """Image 4 on the unit restarted Wi-Fi after the first login: every LAN interface event reloaded the wifi
+        service (driver down and up again). With wlan0 up, a LAN update starts nothing (a reload here would run the real
+        /sbin/wifi, which logs `start 8192cd`), and an ifup of the LAN, which rebuilds br-lan, gets wlan0 back."""
+        e = self.boot_armed("t7y")
+        try:
+            self.wifi_tried(e)
+            self.fake_radio_up()
+            starts = "grep -c 'wifi: start 8192cd' /tmp/para.log; ls /sys/class/net/br-lan/brif"
+            before = self.ssh(starts).stdout.split()
+            self.assertIn("wlan0", before)
+            self.ssh("ubus call network.interface.lan set_data '{\"probe\": 1}'; sleep 15")
+            self.ssh("ifup lan; sleep 30")
+            after = self.ssh(starts).stdout.split()
+            print("starts and br-lan ports, before and after:", before, after)
+            self.assertEqual(after[0], before[0])
+            self.assertIn("wlan0", after)
+        finally:
+            e.stop()
+            print("\n--- T-emu-7y console tail ---\n" + e.tail(20))
+
     def boot_armed(self, name, at_handoff=None, **kw):
         e = emu.Emu(self.flash, emu.run_dir(name), **kw)
         try:
@@ -1050,7 +1115,7 @@ class T7_openwrt(T5_u5):
             e.expect(r"Please press Enter to activate this console", 300)
             r = until("uci get system.@system[0].hostname; mount", "/overlay type jffs2", 300)
             print(r.stdout, r.stderr)
-            self.assertEqual(r.stdout.split()[0], "OpenWrt")
+            self.assertEqual(r.stdout.split()[0], "n302r")              # image 4's default (95_n302r_defaults)
             self.wait_magic(e, self.DISARMED, 30)
             self.assertEqual(outside(settled(e)), outside(installed), "firstboot wrote outside rootfs_data")
         finally:
@@ -1066,7 +1131,8 @@ class T7_openwrt(T5_u5):
     def test_g_led_shows_each_phase_and_the_login(self):
         """The CPU LED blinks the stage (1 preinit, 2 lan, 3 dropbear) and stays on once logged in. Then n302r-para
         only watches the button: the unit ran ~31 forks/s with its loops, so under 15 in 10 s (the measurement's own
-        two included)."""
+        two included). The LED is the kernel's (gpio-leds, /sys/class/leds/cpu) and n302r-para writes it there, so
+        sysfs agrees with the pin, and the timer trigger blinks A6."""
         e = self.boot_armed("t7led")
         try:
             emu.ssh_banner()
@@ -1083,6 +1149,9 @@ class T7_openwrt(T5_u5):
             print("groups before the login:", boot)
             self.assertLessEqual(boot.count(0), 1, boot)            # first boot formats jffs2: one stretched flash
             boot = [g for g in boot if g]
+            cut = [i for i, g in enumerate(boot) if i and g < max(boot[:i])]   # image 4's Wi-Fi (S21) insmods during
+            self.assertLessEqual(len(cut), 1, boot)                             # stage 3: its stall cuts one group
+            boot = [g for i, g in enumerate(boot) if i not in cut]
             self.assertTrue(set(boot) <= {1, 2, 3} and boot[-1] == 3 and boot == sorted(boot), boot)
             self.assertEqual([(t, lit) for t, lit in led if t > t_ab + 1], [])
             self.assertTrue(led[-1][1], "the LED is off after the login")
@@ -1090,6 +1159,15 @@ class T7_openwrt(T5_u5):
                          "a=$(p); sleep 10; echo $(( $(p) - a ))")
             print("forks in 10 s after the login:", r.stdout)
             self.assertLess(int(r.stdout), 15)
+            L = "/sys/class/leds/cpu"
+            r = self.ssh(f"cat {L}/brightness {L}/trigger")
+            print("LED class:", r.stdout, r.stderr)
+            self.assertEqual(r.stdout.split()[0], "1")                  # lit, as the pin
+            for t in ("timer", "heartbeat", "default-on", "netdev", "activity"):
+                self.assertIn(t, r.stdout)
+            t_timer = time.time()
+            self.assertEqual(self.ssh(f"echo timer > {L}/trigger && sleep 6 && echo none > {L}/trigger").returncode, 0)
+            self.assertGreater(len([t for t, _ in e.led() if t > t_timer]), 6)
         finally:
             e.stop()
             print("\n--- T-emu-7led console tail ---\n" + e.tail(20))
@@ -1157,22 +1235,53 @@ class T7_openwrt(T5_u5):
             self.wait_magic(e, self.DISARMED, 30)
             r = self.ssh("factoryreset -y; reboot; echo rc=$?", timeout=60)
             print(r.stdout, r.stderr)
-            if "Stale file handle" in r.stdout + r.stderr:                  # most runs: stuck, as documented
-                self.assertRaises(AssertionError, e.expect, ANY_BOOT, 60)
-                e.hmp("system_reset")                                       # the power cycle
-                e.expect(ANY_BOOT, 180)
-            else:                                                           # some runs (a slower host): it reboots
-                self.assertIn("rc=0", r.stdout)
+            try:                                                            # some runs (a slower host): it reboots
+                e.expect(ANY_BOOT, 120)
+            except AssertionError:                                          # most: stuck, as documented, whether or
+                e.hmp("system_reset")                                       # not `reboot` said ESTALE; the power cycle
                 e.expect(ANY_BOOT, 180)
             e.expect(r"Please press Enter to activate this console", 300)
             r = self.ssh("uci get system.@system[0].hostname; mount")
             print(r.stdout, r.stderr)
-            self.assertEqual(r.stdout.split()[0], "OpenWrt", r.stderr)
+            self.assertEqual(r.stdout.split()[0], "n302r", r.stderr)
             self.assertRegex(r.stdout, r"/dev/mtdblock1 on /overlay type jffs2")
             self.wait_magic(e, self.DISARMED, 30)                                 # the login after it disarmed
         finally:
             e.stop()
             print("\n--- T-emu-7p console tail ---\n" + e.tail(30))
+
+    def test_q_an_accepted_image_boots_unarmed_and_a_new_one_arms(self):
+        """Decided 14 Dec: arm only on the first boot after a flash, until the first login. The login writes the accept
+        record (the log's last 64 bytes: the header's addresses, length and the section's checksum); later boots of
+        that image stay cs6c, with no deadline. A record for another image (a new flash) arms again."""
+        rec = slice(self.LOG + 0x8000 - 64, self.LOG + 0x8000)
+        e = self.boot_armed("t7q")
+        try:
+            self.assertEqual(self.ssh("true").returncode, 0)
+            self.wait_magic(e, self.DISARMED, 30)
+            end = time.time() + 30
+            while not e.flash_now()[rec].startswith(b"N5AC "):
+                self.assertLess(time.time(), end, "no accept record after the login")
+                time.sleep(2)
+            self.ssh("reboot")
+            e.expect(ANY_BOOT, 180)
+            e.expect(r"Please press Enter to activate this console", 300)
+            emu.ssh_banner()
+            r = self.ssh("cat /tmp/para.log; para status; para accepted")
+            print(r.stdout, r.stderr)
+            self.assertIn("not armed: image accepted", r.stdout)
+            self.assertNotRegex(r.stdout, r"n302r-para: deadline|deadline: no")
+            self.assertRegex(r.stdout, r"image [0-9a-f]{28} accepted")
+            self.assertEqual(e.flash_now()[emu.KERNEL_OFF:emu.KERNEL_OFF + 4], self.DISARMED)
+            self.assertNotIn(b"written and read back", r.stdout.encode())   # no arm, no disarm on this boot
+            flash = bytearray(e.flash_now())
+        finally:
+            e.stop()
+            print("\n--- T-emu-7q console tail ---\n" + e.tail(20))
+        flash[rec] = b"N5AC " + b"0" * 28 + b"\n" + bytes(64 - 34)     # another image's record
+        self.flash = flash
+        e = self.boot_armed("t7q-new")                                  # preinit armed again
+        e.stop()
 
     def test_d_no_login_deadline_reboots_to_download_mode_and_the_log_survives(self):
         """After OpenWrt, stock written back over TFTP may hang right after its switch setup on the warm boot (watchdog
@@ -1346,13 +1455,13 @@ class T9_kiln(T7_openwrt):
         e = self.boot_armed("t9u")
         try:
             r = self.ssh("printf 'kiln-emu\\nkiln-emu\\n' | passwd root >/dev/null 2>&1; "
-                         "ls /usr/sbin/miniupnpd /etc/init.d/watchcat /www/kiln/app.js; free; df -k /overlay")
+                         "ls /usr/sbin/miniupnpd /etc/init.d/watchcat /www/kiln/m/iapp.js; free; df -k /overlay")
             print(r.stdout, r.stderr)
             self.assertEqual(r.returncode, 0, r.stderr)
             page = emu.http_get("/", port=emu.HTTP_PORT)
             self.assertIn(b"200 OK", page.split(b"\r\n")[0])
-            self.assertIn(b"/kiln/app.js", page)
-            self.assertIn(b"200 OK", emu.http_get("/kiln/app.js", port=emu.HTTP_PORT).split(b"\r\n")[0])
+            self.assertIn(b"/kiln/m/iapp.js", page)
+            self.assertIn(b"200 OK", emu.http_get("/kiln/m/iapp.js", port=emu.HTTP_PORT).split(b"\r\n")[0])
             login = self.ubus("session", "login", {"username": "root", "password": "kiln-emu"})
             sid = login["result"][1]["ubus_rpc_session"]
             board = self.ubus("system", "board", {}, sid=sid)
@@ -1361,19 +1470,84 @@ class T9_kiln(T7_openwrt):
             self.assertIn("model", board["result"][1])
             self.assertEqual(self.ubus("session", "login", {"username": "root", "password": "wrong"})["result"][0], 6)
             # The Overview's cards: LuCI lists them with fs.list over /ubus, but kiln bundles them, so rpcd finds no
-            # such directory and kiln's fs.list (ecc90b7) answers from app.js's module registry instead.
+            # such directory and kiln's fs.list answers from iapp.js's module registry instead.
             inc = "/www/luci-static/resources/view/status/include"
             listing = self.ubus("file", "list", {"path": inc}, sid=sid)
-            app = emu.http_get("/kiln/app.js", port=emu.HTTP_PORT)
+            app = emu.http_get("/kiln/m/iapp.js", port=emu.HTTP_PORT)
             cards = sorted(set(re.findall(rb"view\.status\.include\.(\w+)", app)))
-            print("file list", inc, listing["result"], "app.js cards:", b" ".join(cards).decode())
+            print("file list", inc, listing["result"], "iapp.js cards:", b" ".join(cards).decode())
             self.assertEqual(listing["result"][0], 4)
-            self.assertIn(rb"/^\/www.*\/luci-static\/resources\/(.+?)\/?$/.exec", app)
+            self.assertIn(rb"\/luci-static\/resources\/(.+?)\/?$/.exec", app)   # kiln's fs.list of bundled modules
             self.assertEqual(cards, [b"10_system", b"20_memory", b"25_storage", b"29_ports", b"30_network",
                                      b"40_dhcp", b"60_wifi", b"80_upnp"])
         finally:
             e.stop()
             print("\n--- T-emu-9u console tail ---\n" + e.tail(20))
+
+    def test_stall_diagnostics(self):
+        e = self.boot_armed("t9diag")
+        try:
+            def get(path):
+                response = emu.http_get(path, port=emu.HTTP_PORT)
+                headers, body = response.split(b"\r\n\r\n", 1)
+                self.assertIn(b"200 OK", headers)
+                self.assertLessEqual(len(body), 1024)
+                print(path, "200 OK", len(body), "bytes")
+                return body
+
+            emu.ssh_banner()
+            slot = int(get("/ring/latest"))
+            sample = get(f"/ring/{slot}")
+            print(sample.decode())
+            self.assertIn(b"memsample:", sample)
+            count = int(get("/snapshot/count"))
+            snapshot = b"".join(get(f"/snapshot/{i}") for i in range(count))
+            addresses = [0x1b806100, *range(0x1b806110, 0x1b806180, 4)]
+            for addr in addresses:
+                self.assertRegex(snapshot, rb"(?m)^%#x 0x[0-9a-fA-F]{8}$" % addr)
+            self.assertIn(b"MemTotal:", snapshot)
+            self.assertIn(b"eth0:", snapshot)
+            print("29 register reads, meminfo and net/dev OK")
+            time.sleep(6)
+            self.assertNotEqual(slot, int(get("/ring/latest")))
+        finally:
+            e.stop()
+
+    def test_x_stock_admin_password_logs_in_to_kiln_and_disarms(self):
+        """Image 4: root's password at first boot is stock's web admin password (here a fake in the synthetic COMPCS),
+        so a kiln login alone works, disarms and accepts the image (no ssh at all); the password shows in no log."""
+        pw = test_wifi_import.FAKE_ADMIN
+        self.flash = bytearray(self.flash)
+        stock = bytes(emu.stock_flash()[:0x10000])                       # not self.flash: setUp's scrub shrank the slot
+        self.flash[:0x10000] = test_wifi_import.scrub(stock, admin=pw.encode())
+        e = self.boot_armed("t9w")
+        try:
+            emu.ssh_banner()
+            login = None
+            for _ in range(30):                                              # uhttpd comes up after dropbear
+                try:
+                    login = self.ubus("session", "login", {"username": "root", "password": pw})
+                    break
+                except OSError:
+                    time.sleep(5)
+            print(login)
+            self.assertEqual(login["result"][0], 0)
+            self.wait_magic(e, self.DISARMED, 30)
+            end = time.time() + 30
+            while not self.flash_log(e)[-64:].startswith(b"N5AC "):
+                self.assertLess(time.time(), end, "no accept record after the web login")
+                time.sleep(2)
+            self.assertEqual(self.root_password_ssh(e, pw, "true").returncode, 0)   # ssh takes it too
+            r = self.root_password_ssh(e, pw, "cat /tmp/para.log; logread")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            log = self.flash_log(e).decode(errors="replace")
+            self.assertIn("root password: stock's admin password", log)
+            for where, text in (("para.log, syslog", r.stdout), ("flash log", log),
+                                ("console", e.buf.decode(errors="replace"))):
+                self.assertNotIn(pw, text, f"the password shows in the {where}")
+        finally:
+            e.stop()
+            print("\n--- T-emu-9w console tail ---\n" + e.tail(20))
 
     def test_v_kilns_wifi_calls_answer_for_wlan0(self):
         """Kiln's Wi-Fi pages over /ubus: network.wireless (ours, since /sbin/wifi replaces netifd's handler) has radio0

@@ -28,6 +28,7 @@
 #define LOG_SECTOR 0x1000
 #define LOG_HDR 16
 #define MAX_ERASE 0x10000
+#define ACC_SIZE 64
 
 /* "cr6c" or M5's "cs6c" (kernel and squashfs in one section), or armed with an "x": byte 0 is what para flips */
 static int is_header(const unsigned char *b)
@@ -53,14 +54,73 @@ static int find_kernel(char *dev, size_t n)
 	return -1;
 }
 
+/* puts len bytes at off (in the partition's last LOG_SIZE bytes): each erase block it touches is read, patched, erased,
+ * written and read back; a block that already holds them is left alone */
+static int put(int fd, const struct mtd_info_user *info, unsigned int off, const unsigned char *data, unsigned int len)
+{
+	unsigned int es = info->erasesize, at;
+	static unsigned char buf[MAX_ERASE], back[MAX_ERASE];
+	struct erase_info_user erase = { 0, es };
+
+	for (at = off / es * es; at < off + len; at += es) {
+		unsigned int from = at > off ? at : off, to = at + es < off + len ? at + es : off + len;
+
+		if (pread(fd, buf, es, at) != (ssize_t)es) {
+			perror("read");
+			return 1;
+		}
+		if (!memcmp(buf + from - at, data + from - off, to - from))
+			continue;
+		memcpy(buf + from - at, data + from - off, to - from);
+		erase.start = at;
+		if (ioctl(fd, MEMERASE, &erase) || pwrite(fd, buf, es, at) != (ssize_t)es ||
+		    pread(fd, back, es, at) != (ssize_t)es || memcmp(buf, back, es)) {
+			fprintf(stderr, "para: write at %#x failed\n", at);
+			return 1;
+		}
+	}
+	return 0;
+}
+
+/* the image's identity for the accept record: the header's start, burn address and length, and the section's checksum */
+static int image_id(int fd, const struct mtd_info_user *info, const unsigned char *blk, char *id)
+{
+	unsigned int klen = (unsigned)blk[12] << 24 | blk[13] << 16 | blk[14] << 8 | blk[15], k;
+	unsigned char sum[2];
+
+	if (!is_header(blk) || klen > info->size - LOG_SIZE - 18 || pread(fd, sum, 2, 16 + klen) != 2)
+		return 1;
+	for (k = 0; k < 12; k++)
+		sprintf(id + 2 * k, "%02x", blk[4 + k]);
+	sprintf(id + 24, "%02x%02x", sum[0], sum[1]);
+	return 0;
+}
+
+static int accept_record(int fd, const struct mtd_info_user *info, const unsigned char *blk, int write)
+{
+	unsigned char rec[ACC_SIZE] = { 0 }, now[ACC_SIZE];
+	char id[29];
+
+	if (image_id(fd, info, blk, id)) {
+		fprintf(stderr, "para: no image header to accept\n");
+		return 1;
+	}
+	snprintf((char *)rec, sizeof(rec), "N5AC %s\n", id);
+	if (write)
+		return put(fd, info, info->size - ACC_SIZE, rec, ACC_SIZE);
+	if (pread(fd, now, ACC_SIZE, info->size - ACC_SIZE) != ACC_SIZE)
+		return 1;
+	printf("image %s %s\n", id, memcmp(now, rec, ACC_SIZE) ? "not accepted" : "accepted");
+	return memcmp(now, rec, ACC_SIZE) != 0;
+}
+
 static int write_log(int fd, const struct mtd_info_user *info, const unsigned char *blk, const char *path)
 {
 	unsigned int klen = (unsigned)blk[12] << 24 | blk[13] << 16 | blk[14] << 8 | blk[15];
-	unsigned int base = info->size - LOG_SIZE, room = LOG_SIZE / LOG_SECTOR * (LOG_SECTOR - LOG_HDR);
-	unsigned int es = info->erasesize, at, k;
+	unsigned int base = info->size - LOG_SIZE, room = LOG_SIZE / LOG_SECTOR * (LOG_SECTOR - LOG_HDR) - ACC_SIZE;
+	unsigned int es = info->erasesize, k;
 	static char text[LOG_SIZE];
-	static unsigned char img[LOG_SIZE], buf[MAX_ERASE], back[MAX_ERASE];
-	struct erase_info_user erase = { 0, es };
+	static unsigned char img[LOG_SIZE];
 	FILE *f = fopen(path, "r");
 	size_t n = 0, got;
 
@@ -90,24 +150,12 @@ static int write_log(int fd, const struct mtd_info_user *info, const unsigned ch
 		sec[5] += k;
 		memcpy(sec + LOG_HDR, text + from, len > LOG_SECTOR - LOG_HDR ? LOG_SECTOR - LOG_HDR : len);
 	}
-	for (at = base / es * es; at < info->size; at += es) {
-		unsigned int from = at > base ? at : base;
-
-		if (pread(fd, buf, es, at) != (ssize_t)es) {
-			perror("log read");
-			return 1;
-		}
-		if (!memcmp(buf + from - at, img + from - base, at + es - from))
-			continue;
-		memcpy(buf + from - at, img + from - base, at + es - from);
-		erase.start = at;
-		if (ioctl(fd, MEMERASE, &erase) || pwrite(fd, buf, es, at) != (ssize_t)es ||
-		    pread(fd, back, es, at) != (ssize_t)es || memcmp(buf, back, es)) {
-			fprintf(stderr, "para: log write at %#x failed\n", at);
-			return 1;
-		}
+	/* the accept record in the log's last ACC_SIZE bytes stays as it is */
+	if (pread(fd, img + LOG_SIZE - ACC_SIZE, ACC_SIZE, info->size - ACC_SIZE) != ACC_SIZE) {
+		perror("log read");
+		return 1;
 	}
-	return 0;
+	return put(fd, info, base, img, LOG_SIZE);
 }
 
 int main(int argc, char **argv)
@@ -117,9 +165,11 @@ int main(int argc, char **argv)
 	struct mtd_info_user info;
 	struct erase_info_user erase;
 	unsigned char *blk, *back;
-	int fd, logging = !strcmp(cmd, "log");
+	int fd, logging = !strcmp(cmd, "log"), accept = !strcmp(cmd, "accept"), accepted = !strcmp(cmd, "accepted");
 
-	if (logging) {
+	if (accept || accepted)
+		;
+	else if (logging) {
 		if (argc < 3)
 			goto usage;
 		argv++, argc--;
@@ -129,7 +179,7 @@ int main(int argc, char **argv)
 		want = "c";
 	else if (strcmp(cmd, "status")) {
 usage:
-		fprintf(stderr, "usage: para arm|disarm|status [/dev/mtdN] | para log FILE [/dev/mtdN]\n");
+		fprintf(stderr, "usage: para arm|disarm|status|accept|accepted [/dev/mtdN] | para log FILE [/dev/mtdN]\n");
 		return 1;
 	}
 	if (argc > 2)
@@ -138,7 +188,7 @@ usage:
 		fprintf(stderr, "para: no \"firmware\" or \"kernel\" partition in /proc/mtd\n");
 		return 1;
 	}
-	fd = open(dev, want || logging ? O_RDWR | O_SYNC : O_RDONLY);
+	fd = open(dev, want || logging || accept ? O_RDWR | O_SYNC : O_RDONLY);
 	if (fd < 0 || ioctl(fd, MEMGETINFO, &info)) {
 		perror(dev);
 		return 1;
@@ -151,6 +201,8 @@ usage:
 	}
 	if (logging)
 		return write_log(fd, &info, blk, argv[1]);
+	if (accept || accepted)
+		return accept_record(fd, &info, blk, accept);
 	printf("%s: %.4s (erase block %u)\n", dev, blk, info.erasesize);
 	if (!want)
 		return !is_header(blk);

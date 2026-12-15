@@ -1,0 +1,14 @@
+Image 4 (docs/openwrt.md): dnsmasq without its TFTP server, --dumpfile and loop detection, none of which the N302R's
+config uses. Provisional.
+
+--- a/package/network/services/dnsmasq/Makefile
++++ b/package/network/services/dnsmasq/Makefile
+@@ -155,7 +155,7 @@
+ 		$(if $(CONFIG_PACKAGE_dnsmasq_$(BUILD_VARIANT)_tftp),,-DNO_TFTP)
+ 	COPTS += $(if $(CONFIG_LIBNETTLE_MINI),-DNO_GMP,)
+ else
+-	COPTS += -DNO_AUTH -DNO_IPSET -DNO_ID
++	COPTS += -DNO_AUTH -DNO_IPSET -DNO_ID -DNO_TFTP -DNO_DUMPFILE -DNO_LOOP
+ endif
+
+ MAKE_FLAGS := \

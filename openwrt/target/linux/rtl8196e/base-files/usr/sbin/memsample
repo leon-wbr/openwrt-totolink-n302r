@@ -1,0 +1,56 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+mkdir -p /tmp/stall/ring || exit 1
+cd /tmp/stall || exit 1
+
+pid_rss() {
+	for d in /proc/[0-9]*; do
+		read -r c <"$d/comm" 2>/dev/null || continue
+		[ "$c" = "$1" ] || continue
+		while read -r k v _; do [ "$k" = VmRSS: ] && { echo "$v"; return; }; done <"$d/status"
+	done
+	echo -
+}
+reg() {
+	value=$(devmem "$1" 32) || exit 1
+	echo "$((value))"
+}
+out() {
+	read -r up _ </proc/uptime
+	echo "$up $1: $2" >>sample
+}
+n=0
+[ -p tick ] || mkfifo tick || exit 1
+while :; do
+	: >sample
+	m=""
+	while read -r k v _; do
+		case "$k" in MemFree:|MemAvailable:|Cached:|Slab:|SUnreclaim:|AnonPages:|KernelStack:|PageTables:) m="$m ${k%:}=$v" ;; esac
+	done </proc/meminfo
+	read -r l1 _ _ rq _ </proc/loadavg
+	d=0; r=0
+	for p in /proc/[0-9]*; do
+		while read -r k s _; do [ "$k" = State: ] && { case "$s" in D) d=$((d + 1)) ;; R) r=$((r + 1)) ;; esac; break; }; done <"$p/status" 2>/dev/null
+	done
+	ct=-; read -r ct </proc/sys/net/netfilter/nf_conntrack_count 2>/dev/null
+	nd=""
+	while read -r line; do
+		set -- ${line/:/ }   # past 99,999,999 bytes the count touches the colon
+		case "$1" in eth0|eth1|wlan0) nd="$nd $1=$5/${13}/$4" ;; esac   # rx drop/tx drop/rx err
+	done </proc/net/dev
+	g=$(reg 0x1B806100) || exit 1
+	used=$(((g >> 16) & 0x3ff)); maxu=$((g & 0x3fff)); fl=$(((g >> 26) & 3))
+	out memsample "load=$l1 rq=$rq D=$d R=$r$m sw=$used/$maxu/$fl ct=$ct$nd rss=$(pid_rss rpcd)/$(pid_rss uhttpd)/$(pid_rss dropbear)"
+	n=$((n + 1))
+	if [ "$used" -gt 100 ] || [ "$fl" -ne 0 ] || [ $((n % 12)) -eq 1 ]; then
+		o=""; i=""
+		for a in 10 20 30 40 50 60 70; do v=$(reg 0x1B8061$a); o="$o.$((v & 0x3ff))"; done
+		for a in 1C 2C 3C 4C 5C 6C 7C; do v=$(reg 0x1B8061$a); i="$i.$((v & 0x3ff))"; done
+		out swo "u=$used f=$fl o=${o#.}"
+		out swi "u=$used i=${i#.}"
+	fi
+	mv sample "ring/$((n % 12))"
+	echo "$((n % 12))" >ring/latest
+	[ $((n % 12)) -ne 1 ] || /usr/sbin/stall-snapshot
+	read -r -t 5 _ <>tick
+done

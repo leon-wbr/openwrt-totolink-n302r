@@ -1,8 +1,10 @@
 #!/bin/sh
-# Root is key-only as shipped: OpenWrt's dropbear (patch 600) lets root in with an empty password, so root gets one
-# that never matches. Once the owner runs passwd, a password login works too (RootPasswordAuth on) and disarms like a key.
-# The serial console still logs in by itself (login.sh asks only with system.ttylogin=1).
-sed -i 's/^root::/root:*:/' /etc/shadow
+# Root without a password: key-only when the image has root's key (OpenWrt's dropbear, patch 600, lets root in with an
+# empty password, so root gets one that never matches), empty as in stock OpenWrt when it hasn't (RELEASE=1: LAN only,
+# the firewall closes WAN). 40-n302r-wifi-import ran first and may have set stock's admin password. Once the owner runs
+# passwd, a password login works too (RootPasswordAuth on) and disarms like a key. The serial console still logs in by
+# itself (login.sh asks only with system.ttylogin=1).
+[ -s /etc/dropbear/authorized_keys ] && sed -i 's/^root::/root:*:/' /etc/shadow
 uci -q batch <<-UCI
 	set dropbear.main.PasswordAuth='on'
 	set dropbear.main.RootPasswordAuth='on'

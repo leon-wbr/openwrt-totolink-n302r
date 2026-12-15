@@ -1,11 +1,27 @@
 #!/bin/sh
 # Before wifi-rtl8192cd's 50- default (radio off): the stock SSID and key from the boot partition (wifi-import). On
 # any refusal Wi-Fi stays off and the reason goes to the log and the flash log; the key is never printed.
-[ -s /etc/config/wireless ] && exit 0
+# Root's password becomes stock's web admin password (the one the owner already knows) while root has none yet; without
+# one root stays as 90-n302r leaves it (key-only with a key in the image, else empty as in stock OpenWrt).
+note() {
+	logger -t wifi-import "$1"
+	! command -v n302r-para >/dev/null || n302r-para log "wifi: import: $1"
+}
 n=$(sed -n 's/^mtd\([0-9]*\): .*"boot"$/\1/p' /proc/mtd)
-if msg=$(wifi-import /dev/mtdblock${n:-0} /etc/config/wireless 2>&1); then
+boot=/dev/mtdblock${n:-0}
+if grep -q '^root:\*\{0,1\}:' /etc/shadow; then
+	if pw=$(wifi-import -p $boot 2>/tmp/wifi-import.err); then
+		{ echo "$pw"; sleep 1; echo "$pw"; } | passwd root >/dev/null 2>&1 &&
+			note "root password: stock's admin password" || note "root password: passwd failed"
+	else
+		note "root password: $(cat /tmp/wifi-import.err)"
+	fi
+	pw=
+	rm -f /tmp/wifi-import.err
+fi
+[ -s /etc/config/wireless ] && exit 0
+if msg=$(wifi-import $boot /etc/config/wireless 2>&1); then
 	msg="stock SSID and WPA key imported from the boot partition"
 fi
-logger -t wifi-import "$msg"
-! command -v n302r-para >/dev/null || n302r-para log "wifi: import: $msg"
+note "$msg"
 exit 0

@@ -1,7 +1,9 @@
 #!/bin/sh
 # U5's parachute after preinit's `para arm` (docs/u5.md, docs/openwrt.md):
-#   n302r-para run          procd service: disarm on the first ssh login (dropbear's "auth succeeded" in syslog), reboot
-#                           into download mode at DEADLINE s of uptime without one, stages 2/3, the CPU LED, the button
+#   n302r-para run          procd service: disarm and accept the image on the first login (dropbear's "auth succeeded"
+#                           in syslog, or a root session in rpcd: kiln's login), reboot into download mode at DEADLINE s
+#                           of uptime without one, stages 2/3, the CPU LED, the button. An accepted image (preinit's
+#                           `para accepted`) boots unarmed: no deadline
 #   n302r-para stage N MSG  N = 1 armed, 2 LAN up, 3 dropbear up, 4 Wi-Fi up (blinks on the CPU LED)
 #   n302r-para log MSG      a line in /tmp/para.log
 # Both also copy the log and the dmesg/syslog tails to the flash log (`para log`: 0x3f8000 on M5), with every Wi-Fi key filtered out.
@@ -22,7 +24,12 @@ stage() { [ "$(cat $STAGE 2>/dev/null)" = 0 ] || echo "$1" >$STAGE; shift; log "
 armed() { para status | grep -qE 'x[rs]6c'; }
 
 reg() { devmem "$1" 32 $(( $(devmem "$1") $2 )); }
-led() { if [ "$1" = on ]; then reg $PABCD_DAT '& ~0x40'; else reg $PABCD_DAT '| 0x40'; fi; }
+# the kernel's gpio-leds owns A6 where it has one: brightness through sysfs (a write, no fork), else the register
+LED=/sys/class/leds/cpu/brightness
+led() {
+	if [ -e $LED ]; then if [ "$1" = on ]; then echo 1 >$LED; else echo 0 >$LED; fi
+	elif [ "$1" = on ]; then reg $PABCD_DAT '& ~0x40'; else reg $PABCD_DAT '| 0x40'; fi
+}
 lexra() { grep -qs rtl8196e /proc/device-tree/compatible; }
 # a sleep without a fork (each busybox fork+exec costs this CPU dearly): a read that times out on a FIFO nobody writes
 pause() { read -r -t "$1" _ <>/tmp/para.fifo; }
@@ -43,6 +50,8 @@ blinker() {
 		pause 2
 	done
 	led on
+	# then the LED page's settings (/etc/config/system led sections), which the blinker's writes cleared
+	uci -q get system.@led[0] >/dev/null && /etc/init.d/led restart
 }
 
 # reset button (GPIO A5, active low): held 5 s re-arms and reboots into download mode; ignored until seen released.
@@ -74,11 +83,16 @@ button() {
 run() {
 	[ -p /tmp/para.fifo ] || mkfifo /tmp/para.fifo
 	lexra && { pins; blinker & button & }
-	log "n302r-para: deadline ${DEADLINE} s"
+	if [ -e /tmp/para.accepted ]; then
+		touch /tmp/para.disarmed; log "not armed: image accepted, no deadline"
+	else
+		log "n302r-para: deadline ${DEADLINE} s"
+	fi
 	while :; do
 		read -r up _ </proc/uptime; up=${up%.*}
-		if [ ! -e /tmp/para.disarmed ] && logread | grep -q 'auth succeeded'; then
-			para disarm >>$LOG 2>&1 && { touch /tmp/para.disarmed; log DISARMED; }
+		if [ ! -e /tmp/para.disarmed ] && { logread | grep -qi 'auth succeeded' ||
+			ubus call session list 2>/dev/null | grep -q '"username": "root"'; }; then
+			para disarm >>$LOG 2>&1 && { touch /tmp/para.disarmed; para accept >>$LOG 2>&1; log DISARMED; }
 		fi
 		[ "$(cat $STAGE)" = 1 ] && ifstatus lan 2>/dev/null | grep -q '"up": true' && stage 2 "lan up"
 		[ "$(cat $STAGE)" = 2 ] && netstat -ltn 2>/dev/null | grep -q ':22 ' && stage 3 "dropbear up"
