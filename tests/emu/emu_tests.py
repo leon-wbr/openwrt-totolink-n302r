@@ -34,6 +34,44 @@ def needs_qemu(cls):
 
 
 @needs_qemu
+class T1_irq(unittest.TestCase):
+    def test_pending_irq_after_sleep(self):
+        """T-emu-1irq: take a pending interrupt when Status.IEc is restored."""
+        flash = bytearray(emu.FLASH_SIZE)
+        # Warm the translated block following mtc0, then repeat with IP0 pending.
+        code = [
+            0x3c0bb800, 0x356b2000,  # t3 = UART0
+            0x3c080040, 0x35080100,  # t0 = BEV | IM0
+            0x35090001,             # t1 = t0 | IEc
+            0x340a0000,             # t2 = 0
+            0x40896000,             # enable: mtc0 t1, Status
+            0x40886000,             # mtc0 t0, Status (must not get here on second pass)
+            0x15400005, 0x340a0100, # bnez t2, missed / t2 = IP0
+            0x408a6800,             # mtc0 t2, Cause
+            0x42000038,             # sleep with IEc clear
+            0x1000fff9, 0,          # b enable / nop
+        ]
+        struct.pack_into(f">{len(code)}I", flash, 0, *code)
+        # BEV exception vector. Only an interrupt at the instruction after
+        # the enable counts. Reject a trap or a late interrupt.
+        vector = [
+            0x400d6800, 0x400e7000,  # mfc0 t5, Cause / mfc0 t6, EPC
+            0x31ad007c,             # t5 = ExcCode bits
+            0x3c0fbfc0, 0x35ef001c, # t7 = reset vector + 7 words
+            0x15cf0007, 0,          # bne t6, t7, fail / nop
+            0x15a00005, 0,          # bnez t5, fail / nop
+        ]
+        struct.pack_into(f">{len(vector)}I", flash, 0x180, *vector)
+        passed = 0x180 + 4 * len(vector)
+        for offset, marker in ((len(code) * 4, "F"), (passed, "P"), (passed + 16, "F")):
+            struct.pack_into(">4I", flash, offset, 0x340c0000 | ord(marker), 0xa16c0000, 0x1000ffff, 0)
+        e = emu.Emu(flash, emu.run_dir("t1irq"))
+        try:
+            self.assertEqual(e.expect("[FP]", 5)[0], b"P")
+        finally:
+            e.stop()
+
+
 class T1_stock_boot(unittest.TestCase):
     """The stock flash boots through the stock bootloader and 2.6.30 to the stock userland."""
 
