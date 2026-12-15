@@ -1,0 +1,5 @@
+#!/bin/sh
+[ "$(uci -q get system.@system[0].hostname)" = OpenWrt ] || exit 0
+uci set system.@system[0].hostname='n302r'
+uci commit system
+exit 0
