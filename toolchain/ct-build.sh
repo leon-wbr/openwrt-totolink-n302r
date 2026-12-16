@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-only
-# Runs inside the toolchain image: jnilo1's repo at /w/src/rtl8196e-gateway, the build volume at /w, and the named
+# Runs inside the toolchain image: jnilo1's repo at /w/src/rtl8196e-linux, the build volume at /w, and the named
 # volume totolink-ctng at /b (internal SSD) for the ct-ng tree, saved steps and tarballs.
 #   MODE=--full           clean build      MODE=--from STEP=x   ct-ng x+ from the saved state
 # Builds mips-lexra-linux-musl into /b/x-tools, then copies it to /w/x-tools for the payload builds.
 set -euo pipefail
 export HOME=/b/home
-REPO=/w/src/rtl8196e-gateway/1-Build-Environment/10-lexra-toolchain
+REPO=/w/src/rtl8196e-linux/toolchain
 X=mips-lexra-linux-musl
 mkdir -p "$HOME/src" /b/ct-top /b/x-tools /w/x-tools
 [ -d /w/home/src ] && cp -n /w/home/src/* "$HOME/src/" 2>/dev/null || true   # tarballs fetched by earlier runs
@@ -35,7 +35,9 @@ if [ "$MODE" = --from ]; then
 else
   rm -rf /b/ct-top/.build /b/x-tools/$X
   retry() { for i in 1 2 3 4 5 6 7 8 9 10; do "$@" && return 0; echo "retry $i: $*"; sleep 60; done; return 1; }
-  retry ct-ng source   # a flaky uplink: fetch every tarball before building
+  retry ct-ng source
+  "$REPO/verify_sources.sh" "$HOME/src" build.log
+  echo CT_FORBID_DOWNLOAD=y >> .config
   ct-ng build
 fi
 grep -q '900-Lexra.patch' build.log && grep -q '600-Lexra.patch' build.log && grep -q '980-lexra-no-lwl-lwr.patch' build.log \

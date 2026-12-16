@@ -41,7 +41,7 @@ jobs:
         id: pins
         working-directory: repo
         run: |
-          read -r url sha < toolchain/jnilo1.pin
+          read -r url sha tag < toolchain/jnilo1.pin
           echo "jnilo1=$sha" >> "$GITHUB_OUTPUT" && echo "jnilo1_repo=${url#https://github.com/}" >> "$GITHUB_OUTPUT"
           owrt=$(sed -nE 's/.*[[:space:]]OWRT=([0-9a-f]{40}) OWRT_MAIN=([0-9a-f]{40}).*/\1 \2/p' openwrt/build.sh)
           read -r base main <<< "$owrt"
@@ -51,7 +51,7 @@ jobs:
         with:
           repository: ${{ steps.pins.outputs.jnilo1_repo }}
           ref: ${{ steps.pins.outputs.jnilo1 }}
-          path: w/src/rtl8196e-gateway
+          path: w/src/rtl8196e-linux
           persist-credentials: false
 
       # As in release.yml: checked out before the caches, so the restored stamps are newer than the tree.

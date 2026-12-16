@@ -10,7 +10,7 @@ TAR=$(ls /b/home/src/musl-1.2.6.tar.gz /w/home/src/musl-1.2.6.tar.gz 2>/dev/null
 B=/b/musl
 rm -rf $B && mkdir -p $B && tar -C $B --strip-components=1 -xf "$TAR"
 cd $B
-for p in $( (ls /w/src/rtl8196e-gateway/1-Build-Environment/10-lexra-toolchain/patches/musl/1.2.6/*.patch;
+for p in $( (ls /w/src/rtl8196e-linux/toolchain/patches/musl/1.2.6/*.patch;
              ls /w/scripts/patches/musl/1.2.6/*.patch) | awk -F/ '{print $NF" "$0}' | sort | cut -d' ' -f2); do
   echo "patch $(basename "$p")"; patch -s -p1 < "$p"
 done

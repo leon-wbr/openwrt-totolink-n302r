@@ -13,12 +13,9 @@ VOL=${VOL:-/Volumes/totolink-build}
 [ -d "$VOL" ] || IMAGE=${VOL_IMAGE:?$VOL is not mounted: set VOL_IMAGE to the disk image that holds it}
 MODE=${1:---full}
 case "$MODE" in --full|--musl) STEP= ;; --from) STEP=${2:?--from needs a ct-ng step}; MODE=--from ;; *) echo "usage: $0 [--full|--musl|--from STEP]"; exit 64 ;; esac
-read -r URL COMMIT < "$HERE/jnilo1.pin"
 
 [ -d "$VOL" ] || hdiutil attach -nobrowse "$IMAGE"
-SRC=$VOL/src/rtl8196e-gateway
-[ -d "$SRC/.git" ] || git clone "$URL" "$SRC"
-[ "$(git -C "$SRC" rev-parse HEAD)" = "$COMMIT" ] || { git -C "$SRC" fetch origin && git -C "$SRC" checkout -q "$COMMIT"; }
+bash "$HERE/platform.sh" "$VOL"
 mkdir -p "$VOL/scripts" && cp "$HERE/ct-build.sh" "$HERE/musl.sh" "$HERE/gates.sh" "$VOL/scripts/" && rm -rf "$VOL/scripts/patches" && cp -R "$HERE/patches" "$VOL/scripts/"
 docker volume create totolink-ctng >/dev/null
 

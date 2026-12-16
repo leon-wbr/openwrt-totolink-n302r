@@ -87,7 +87,7 @@ Every ticked item runs on real hardware: one unit, the maintainer's.
 
 The image is OpenWrt 25.12 as upstream ships it, except for these changes. [The full table](docs/openwrt.md#deviations-from-stock-openwrt) has the numbers.
 
-- **Kernel 6.18 from OpenWrt main**, not 25.12's own. The RTL8196E port ([jnilo1/rtl8196e-gateway ↗](https://github.com/jnilo1/rtl8196e-gateway)) exists for 6.18.
+- **Kernel 6.18 from OpenWrt main**, not 25.12's own. The RTL8196E port ([jnilo1/rtl8196e-linux ↗](https://github.com/jnilo1/rtl8196e-linux)) exists for 6.18.
 - **GCC 15 with Lexra patches,** since the CPU lacks some MIPS instructions. OpenWrt's size-tuning patch is left out: with it, the code grew 28 % and the kernel didn't fit.
 - **IPv6, the bridge, JFFS2 and overlayfs as modules.** The bootloader loads at most 1.12 MB of kernel. They load at boot, so they work as usual.
 - **A few kernel options on, a few debug options off:** `/dev/mem` for the LED and the reset button, inotify for procd, VLAN filtering for br-lan; the debug options make room.
@@ -150,7 +150,7 @@ Nothing has been sent yet ([Upstreaming and maintenance](docs/upstream.md)).
 - [ ] An rpcd crash fix, with a QEMU reproduction. Ready to send.
 - [ ] `tools/webimg.py`, for Realtek's `.web` image format, as a C tool for OpenWrt's `firmware-utils`.
 - [ ] LuCI fixes and Georgian translations from Kiln.
-- [ ] Kernel fixes, to [jnilo1/rtl8196e-gateway ↗](https://github.com/jnilo1/rtl8196e-gateway).
+- [ ] Kernel fixes, to [jnilo1/rtl8196e-linux ↗](https://github.com/jnilo1/rtl8196e-linux).
 
 ## Further documentation
 

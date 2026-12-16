@@ -10,7 +10,7 @@ Imported on 2026-12-10 from the totolink-openwrt-1210 run:
 | toolchain/build.sh | scripts/build_toolchain_docker.sh | pinned jnilo1 checkout; `--express 0` (see below) |
 | tools/parse_web.py, tools/kernel_strings.py | scripts/ | none |
 
-Upstream: [jnilo1/rtl8196e-gateway](https://github.com/jnilo1/rtl8196e-gateway) at the commit in `toolchain/jnilo1.pin` (v4.8.1). The crosstool-ng config and patches are read from that checkout on the build volume; they are not vendored. How long it counts as our upstream, and what we carry on top: [upstream.md, section 7](upstream.md#7-the-kernel-base-jnilo1rtl8196e-gateway).
+Upstream: [jnilo1/rtl8196e-linux](https://github.com/jnilo1/rtl8196e-linux) at the commit and tag in `toolchain/jnilo1.pin` (v1.0.1; until Dec 2026 it was jnilo1/rtl8196e-gateway). The crosstool-ng config and patches are read from that checkout on the build volume; they are not vendored. How long it counts as our upstream, and what we carry on top: [upstream.md, section 7](upstream.md#7-the-kernel-base-jnilo1rtl8196e-linux).
 
 The hardware and firmware findings, the firmware, the decoded image and the FCC photos are kept outside this repository.
 
