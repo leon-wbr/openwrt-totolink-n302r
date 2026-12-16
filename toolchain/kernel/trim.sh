@@ -8,7 +8,7 @@
 #   final    the whole trim.config; /r/out/kernel/{vmlinuz.bin,entry,config,Module.symvers,modules/}
 # KTREE and KOUT (env) build in another copy of the tree and write elsewhere, so a lane can build without touching this one.
 set -euo pipefail
-J=/w/src/rtl8196e-gateway/3-Main-SoC-Realtek-RTL8196E/32-Kernel
+J=/w/src/rtl8196e-linux/kernel
 T=/r/toolchain/kernel
 S=/w/kernel/linux-6.18.66
 K=${KTREE:-$S-trim}
@@ -18,21 +18,19 @@ export ARCH=mips CROSS_COMPILE=mips-lexra-linux-musl- LOCALVERSION=-n302r LZMA=/
 export KBUILD_BUILD_USER=n302r KBUILD_BUILD_HOST=build KBUILD_BUILD_TIMESTAMP="2026-12-11"
 mkdir -p "$O"
 
-if [ ! -f "$K/Makefile" ]; then
+cmp -s "$T/../jnilo1.pin" "$S/.jnilo1.pin" || { echo "$S is not from jnilo1.pin: run toolchain/kernel/build.sh"; exit 1; }
+if ! cmp -s "$S/.jnilo1.pin" "$K/.jnilo1.pin"; then
   rm -rf "$K.tmp"
   rsync -a --exclude '*.o' --exclude '*.a' --exclude '.*.cmd' --exclude '*.ko' --exclude '/vmlinux*' "$S"/ "$K.tmp"/
   make -s -C "$K.tmp" mrproper
-  for p in n302r-board drivers-irqchip-rtl819x-pcie-irq rtl8196e-eth-{all-member-ports,flow-control,wan-port}; do
-    patch -d "$K.tmp" -p1 -f --no-backup-if-mismatch < "$T/patches/$p.patch"
-  done
-  mv "$K.tmp" "$K"
+  rm -rf "$K" && mv "$K.tmp" "$K"
 fi
 cp "$T/dts/rtl8196e-totolink-n302r-plus.dts" "$K/arch/mips/boot/dts/realtek/"
 cd "$K"
 
 configure() {  # $1: how many trim.config stages
   awk -v n="$1" '/^# stage:/{s++} s<=n' "$T/trim.config" > /tmp/trim.frag
-  cat "$J/config-6.18-realtek.txt" "$T/modules.config" > .config
+  cat "$J/configs/reference-6.18.config" "$T/modules.config" > .config
   ! grep -q '^CONFIG_DTB_' /tmp/trim.frag || sed -i -E 's/^(CONFIG_DTB_RTL8196E_[A-Z0-9_]+)=y$/# \1 is not set/' .config
   cat /tmp/trim.frag >> .config
   make -s olddefconfig

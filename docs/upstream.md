@@ -11,7 +11,7 @@ Some of the files named below are in the separate kiln repository, and are marke
 | rpcd exec crash fix | kiln: `backend/patches/rpcd/0002-exec-unregister-exec-pipe-descriptors-before-closing.patch` (on kiln's main), with a QEMU repro in `backend/patches/rpcd/repro/` | Ready as a patch. It carries the maintainer's `From:` but no `Signed-off-by` yet. This repository carried a copy for M3 and dropped it again with kiln; `openwrt/build.sh` has no step that applies it, whether kiln's feed brings it into image 3 is not checked here | Ready to send from [upstream/rpcd/](../upstream/rpcd/), tested in QEMU on 25.12.6; ask for the backport to `package/system/rpcd` in 24.10 and 25.12 |
 | Image tool for the Realtek `.web` format (`cr6c`/`r6cr`/`w6cg` sections) and the single-section `cs6c` image | `tools/webimg.py` (check, `--build` and `--build-cs6c`) and the image recipe in `openwrt/target/linux/rtl8196e/image/Makefile`; the section table is also read by `tools/parse_web.py` | Works for this unit: T-emu-4 showed the stock boa/fwd writing its output byte for byte, and the unit runs U6 from it. It is Python with the N302R's model string and partition sizes as constants | The C rewrite for OpenWrt's `firmware-utils`, `mkrtkweb`, is in [upstream/firmware-utils/](../upstream/firmware-utils/), held until it can go upstream with A702R support (an RTL8197F target and its image recipe). Other routers with Realtek's RTL819x SDK bootloader use the same magics: `docs/a702r-feasibility.md` found `cr6c`/`r6cr`/`w6cg`/`cs6c` in the A702R's boa too |
 | kiln's fixes for LuCI and OpenWrt | kiln: `docs/upstream.md`, on kiln's main (ecc90b7) | That list has the rpcd patch above, two LuCI menu/feature-detection fixes and Georgian strings for Weblate | Follow that document; it belongs to the kiln repository |
-| Generic kernel fixes for jnilo1's RTL8196E port | four of `toolchain/kernel/patches/` (section 7) | Prepared against jnilo1 v4.8.2, not sent | Send to jnilo1/rtl8196e-gateway once the maintainer has read them |
+| Generic kernel fixes for jnilo1's RTL8196E port | four of `toolchain/kernel/patches/` (section 7) | Prepared against jnilo1 v4.8.2, not sent | Send to jnilo1/rtl8196e-linux once the maintainer has read them |
 
 Two things that look generic but are not ready: `mtdsplit_cs6c` (`openwrt/target/linux/rtl8196e/files-6.18/drivers/mtd/mtdsplit/mtdsplit_cs6c.c`) only makes sense together with a target that uses it, and the factory reset quirk (`docs/openwrt.md`, "Factory reset") has no root cause yet.
 
@@ -55,7 +55,7 @@ Rough cost, as estimates from the M3 and M5 work, not measured:
 ## 4. Levers to reduce the load
 
 - **A mainline Wi-Fi driver.** The radio is an RTL8192E(R) on PCIe, ID `10ec:818b` (`docs/m4-wifi-ram-test.md`, `docs/hardware-versions.md`). Mainline's rtlwifi family has an `rtl8192ee` driver for a PCIe RTL8192EE (not checked here). A time-boxed feasibility check first: is that the same chip and PCI ID, does rtlwifi work on a big-endian, non-coherent Lexra system, does its AP mode work with hostapd, and does mac80211 + cfg80211 + hostapd fit the flash (`docs/m4-wifi-openwrt.md` already counts about 90 KB of squashfs for OpenWrt's wireless scripts alone). If it works, the biggest maintenance item disappears; if it doesn't fit, it is a clear answer.
-- **Sharing maintenance with RTL819x community projects.** The kernel side already depends on [jnilo1/rtl8196e-gateway](https://github.com/jnilo1/rtl8196e-gateway) (`toolchain/jnilo1.pin`), so feeding our kernel fixes back there is the obvious first step. Which other RTL819x projects are active needs research; `docs/a702r-feasibility.md` lists ports for the newer RTL8197F, not for the RTL8196E.
+- **Sharing maintenance with RTL819x community projects.** The kernel side already depends on [jnilo1/rtl8196e-linux](https://github.com/jnilo1/rtl8196e-linux) (`toolchain/jnilo1.pin`), so feeding our kernel fixes back there is the obvious first step. Which other RTL819x projects are active needs research; `docs/a702r-feasibility.md` lists ports for the newer RTL8197F, not for the RTL8196E.
 - **Scripting the release path.** One command from a pinned OpenWrt commit to the release files (images, sha256sums, manifest, source archive), with the emulator tests as the gate, so a point release is mostly machine time.
 
 ## 5. Release approach
@@ -74,14 +74,14 @@ Rough cost, as estimates from the M3 and M5 work, not measured:
 2. Then send the rpcd patch with the maintainer's sign-off ([upstream/rpcd/](../upstream/rpcd/)); `mkrtkweb` ([upstream/firmware-utils/](../upstream/firmware-utils/)) goes to `firmware-utils` together with A702R support.
 3. Later, two investigation workers: the Wi-Fi chip against mainline drivers (section 4, time-boxed), and which RTL819x community projects are active and would share the target and toolchain work.
 
-## 7. The kernel base: jnilo1/rtl8196e-gateway
+## 7. The kernel base: jnilo1/rtl8196e-linux
 
-[jnilo1/rtl8196e-gateway](https://github.com/jnilo1/rtl8196e-gateway) (`3-Main-SoC-Realtek-RTL8196E/32-Kernel/`, pinned in `toolchain/jnilo1.pin`) is our maintained upstream for the Lexra and RTL8196E kernel port **until it goes 6 months without a commit**. Past that, we fork it or carry the base in this repository. (Policy of 15 Dec 2026.)
+[jnilo1/rtl8196e-linux](https://github.com/jnilo1/rtl8196e-linux) (`kernel/` and `toolchain/`, pinned in `toolchain/jnilo1.pin`; the port lived in jnilo1/rtl8196e-gateway until v4.8.2) is our maintained upstream for the Lexra and RTL8196E kernel port **until it goes 6 months without a commit**. Past that, we fork it or carry the base in this repository. (Policy of 15 Dec 2026.)
 
 Check the date of the last commit on its default branch:
 
 ```sh
-gh api repos/jnilo1/rtl8196e-gateway/commits/HEAD --jq .commit.committer.date
+gh api repos/jnilo1/rtl8196e-linux/commits/HEAD --jq .commit.committer.date
 ```
 
 What we carry on top of it:

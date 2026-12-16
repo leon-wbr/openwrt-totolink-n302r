@@ -17,9 +17,9 @@ if [ "$BASE" = 25.12 ]; then
   O=/w/openwrt-25.12 SRC=/w/src/openwrt-upstream
   OWRT=5c385de1c68856c5b1f9c489421ffc237ada7bbd OWRT_MAIN=fec9a568eac4a5725dc6da9ba241026e6aecbce3
 fi
-G=/w/src/rtl8196e-gateway
-J=$G/3-Main-SoC-Realtek-RTL8196E/32-Kernel
-L=$G/1-Build-Environment/10-lexra-toolchain/patches
+bash /r/toolchain/platform.sh /w
+J=/w/src/rtl8196e-linux/kernel
+L=/w/src/rtl8196e-linux/toolchain/patches
 T=$O/target/linux/rtl8196e
 export FORCE_UNSAFE_CONFIGURE=1
 # ours only: gnulib's maint.mk (autoconf's GNUmakefile) takes an exported RELEASE=1 as version 1, and libtool rejects it
@@ -53,12 +53,16 @@ rsync -a --exclude='*.o' --exclude='*.ko' --exclude='.*' --exclude='*.mod*' --ex
 D=$T/files-6.18/arch/mips/boot/dts/realtek
 cp -p /r/toolchain/kernel/dts/rtl8196e-totolink-n302r-plus.dts $D/rtl8196e-totolink-n302r-plus-u5.dtsi
 mv $T/dts/*.dts $D/ && rmdir $T/dts
-sed -E 's/^(CONFIG_DTB_RTL8196E_[A-Z0-9_]+)=y$/# \1 is not set/' "$J"/config-6.18-realtek.txt |
+sed -E 's/^(CONFIG_DTB_RTL8196E_[A-Z0-9_]+)=y$/# \1 is not set/' "$J"/configs/reference-6.18.config |
   cat - /r/toolchain/kernel/modules.config /r/toolchain/kernel/trim.config /r/openwrt/kernel.config > $T/config-6.18
 cp -p "$L"/binutils/2.45.1/600-Lexra.patch "$(ls -d toolchain/binutils/patches/2.45*)"/990-Lexra.patch
 cp -p "$L"/gcc/15.2.0/970-Lexra.patch toolchain/gcc/patches-15.x/990-Lexra.patch
-if [ $M = 1.2.6 ]; then L9=$L/musl/1.2.6; else L9=/r/toolchain/patches/musl/$M; fi  # jnilo1's, one hunk rebased
-cp -p "$L9"/900-Lexra.patch toolchain/musl/patches/990-Lexra.patch
+# musl 1.2.5 spells the two returns in crtn.s "j $ra". Adapt only those context lines.
+musl=toolchain/musl/patches/990-Lexra.patch
+cp -p "$L"/musl/1.2.6/900-Lexra.patch "$musl"
+if [ "$M" = 1.2.5 ]; then
+  sed -i '/^--- a\/crt\/mips\/crtn\.s/,/^diff /s/^ \tjr \$ra$/ \tj $ra/' "$musl"
+fi
 cp -p /r/toolchain/patches/gcc/15.2.0/980-lexra-no-lwl-lwr.patch toolchain/gcc/patches-15.x/991-lexra-no-lwl-lwr.patch
 # OpenWrt's -Os takes mips_tune's rtx costs instead of the size costs; with the Lexra cost table that grows code by
 # ~28 % (tcp_input.o 48 -> 62 KB), so the kernel would not fit the bootloader's 0x118000 slot. Plain gcc behaviour.
