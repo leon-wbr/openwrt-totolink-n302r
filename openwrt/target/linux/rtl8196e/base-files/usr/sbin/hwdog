@@ -1,0 +1,13 @@
+#!/bin/sh
+# Feeds the hardware watchdog only while the system is healthy: alive enough to run this loop
+# and MemAvailable above MIN kB (three low readings in a row stop the feeding; the chip resets after 30 s).
+MIN=${MIN:-1200}; low=0
+ubus call system watchdog '{"stop": true}' >/dev/null 2>&1
+exec 3>/dev/watchdog || exit 1
+logger -t hwdog "took over /dev/watchdog (min ${MIN} kB)"
+while :; do
+	a=$(sed -n 's/^MemAvailable: *\([0-9]*\).*/\1/p' /proc/meminfo)
+	if [ "${a:-0}" -lt "$MIN" ]; then low=$((low + 1)); logger -t hwdog "low memory ${a} kB ($low)"; else low=0; fi
+	[ "$low" -lt 3 ] && printf . >&3
+	sleep 5
+done

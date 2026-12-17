@@ -1,0 +1,16 @@
+#!/bin/sh
+# Config trials: "trial begin" snapshots the working state; a reboot while a trial is pending restores it; "trial confirm" keeps the change.
+P=/root/trial-pending; G=/root/last-good.tgz; S=/root/safe-config.tgz
+FILES="etc/config etc/rc.d etc/rc.local etc/dropbear etc/sysctl.d etc/init.d/bootguard etc/init.d/memlog etc/init.d/hwdog usr/sbin/trial usr/sbin/hwdog etc/passwd etc/shadow etc/group"
+snap() { (cd / && tar -czf "$1.new" $(for f in $FILES; do [ -e "$f" ] && echo "$f"; done)) && mv "$1.new" "$1"; }
+restore() { rm -f /etc/rc.d/*; tar -xzf "$1" -C /; }
+case "$1" in
+begin) [ -e $P ] && { echo "trial already pending: confirm or abort first"; exit 1; }; snap $G; date > $P; sync; echo "trial begun";;
+confirm) rm -f $P; snap $G; sync; echo "confirmed; last-good updated (safe-config only via: trial promote)";;
+promote) cp $G $S; sync; echo "safe-config = last-good";;
+abort) [ -e $P ] || { echo "no trial"; exit 1; }; restore $G; rm -f $P; sync; echo "restored last-good; rebooting"; reboot;;
+boot) [ -e $P ] || exit 0; logger -t trial "pending trial from $(cat $P) found at boot: restoring last-good"; restore $G; rm -f $P; sync; reboot; sleep 30;;
+snapshot) snap $G; cp $G $S; sync; echo "snapshots written";;
+status) [ -e $P ] && echo "trial pending since $(cat $P)" || echo "no trial"; ls -l $G $S 2>/dev/null;;
+*) echo "usage: trial begin|confirm|abort|status|snapshot"; exit 1;;
+esac
