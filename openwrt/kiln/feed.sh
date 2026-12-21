@@ -12,6 +12,9 @@ K=$1 P=$2 L=$3
   --po vendor/luci-master --out out/n302r-m5 | grep -E '^package|UI on flash')
 "$K/scripts/openwrt-feed.sh" "$K/out/n302r-m5" "$R/out/kiln-feed" >/dev/null
 rm -rf "$R/out/kiln-feed/rpcd-mod-luci"
+# kiln's rpcd exec fix (backend/patches/rpcd): 0001 is upstream in 25.12's rpcd (d99f703), 0002 isn't
+rm -rf "$R/out/kiln-rpcd" && mkdir -p "$R/out/kiln-rpcd"
+cp "$K"/backend/patches/rpcd/0002-*.patch "$R/out/kiln-rpcd/"
 cp -R "$P/net/miniupnpd" "$P/libs/libcap-ng" "$L/libs/rpcd-mod-luci" "$R/out/kiln-feed/"
 # Wi-Fi on kiln's pages: kiln's ucode iwinfo for rtl8192cd (/proc/wlan0, as kiln's BusyBox route ships it) instead of
 # rpcd-mod-iwinfo + libiwinfo, which find no wext/nl80211 device; and network.wireless, which netifd registers only
