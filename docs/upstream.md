@@ -55,7 +55,7 @@ Rough cost, as estimates from the M3 and M5 work, not measured:
 - **6.18 point release**: update the kernel version, refresh patches, carry the I-MEM policy over, rebuild, emulator tests. Half a day to a day; more when jnilo1's patches or the Wi-Fi port need a hunk rewritten.
 - **Yearly OpenWrt major release**: rebase the toolchain patches on new gcc/binutils/musl, check the size budget again, rerun the whole emulator suite and the unit checks. One to two weeks.
 
-**The 25.12 + 6.18 hybrid.** M5 takes openwrt-25.12 (5c385de1) with the 6.18 kernel parts from main (fec9a568), Linux 6.18.67 (`docs/openwrt.md`, "Base"). OpenWrt doesn't ship that combination, so nobody else tests it, and every 25.12 point release means carrying main's kernel parts forward by hand. 6.18 is the current long-term kernel (not checked here), so it is the right kernel to stay on; the hybrid should end as soon as an OpenWrt release ships 6.18 itself, and then the overlay pins that release unchanged.
+**The 25.12 + 6.18 hybrid.** M5 takes openwrt-25.12 v25.12.7 (9b2171e9) with the 6.18 kernel parts from main (fec9a568), Linux 6.18.67 (`docs/openwrt.md`, "Base"). OpenWrt doesn't ship that combination, so nobody else tests it, and every 25.12 point release means carrying main's kernel parts forward by hand. 6.18 is the current long-term kernel (not checked here), so it is the right kernel to stay on; the hybrid should end as soon as an OpenWrt release ships 6.18 itself, and then the overlay pins that release unchanged.
 
 **Long-term risks.**
 
