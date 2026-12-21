@@ -1,6 +1,6 @@
 # The rtl8196e emulator
 
-A QEMU machine that boots the N302R Plus V3's real 4 MiB flash ([hardware versions](hardware-versions.md)) from the reset vector, through the stock bootloader, so that failure modes of the one-shot OpenWrt flash can be caught on the Mac first. It is QEMU 11.1.4 with the patches in `emu/qemu/` (0001 the CPU and board, 0002 a cable per port, 0003 U6's L2 toCPU filter and EN25Q32A, 0004 an interrupt pending when IEc is set is taken): a Lexra CPU mode in `target/mips` and a board in `hw/mips/rtl8196e*.c`.
+A QEMU machine that boots the N302R Plus V3's real 4 MiB flash ([hardware versions](hardware-versions.md)) from the reset vector, through the stock bootloader, so that failure modes of the one-shot OpenWrt flash can be caught on the Mac first. It is QEMU 11.1.4 with the patches in `emu/qemu/` (0001 the CPU and board, 0002 a cable per port, 0003 U6's L2 toCPU filter and EN25Q32A, the two 0004s interrupts that are pending when the Lexra CPU sets IEc, 0005 [direct boot](#direct-boot)): a Lexra CPU mode in `target/mips` and a board in `hw/mips/rtl8196e*.c`.
 
 ```sh
 reeve heavy --priority low -- emu/build-qemu.sh   # clone, patch, build on the build volume (/Volumes/totolink-build/emu)
@@ -45,6 +45,34 @@ Runs land in `/Volumes/totolink-build/emu/runs/<ts>-<test>/`: `console.log`, `qe
 Timing is not the unit's. TCG runs the guest about 12× faster than the real RLX4181: 6.18 calibrates 4820 BogoMIPS here against 398.95 on the unit. Timers and the watchdog run on the host clock at the programmed rates, but CPU-bound work is much quicker in emulation. Any check that races CPU work against a wall-clock deadline needs scaling before it says anything about the unit. One example: dropbear `-R` host-key generation takes about 3 minutes here.
 
 Known cosmetic difference: the bootloader's MHz figure (`[16bit](2923MHz)`) comes from a timing loop against the host's speed, so it is meaningless.
+
+## Direct boot
+
+`-kernel` boots a kernel ELF without the flash and the bootloader:
+
+```sh
+qemu-system-mips -M rtl8196e,lanport=4 -m 32 -display none -serial stdio \
+  -kernel vmlinux -dtb board.dtb -initrd initramfs.cpio -append "console=ttyS0,38400 rdinit=/init" -nic user
+```
+
+The CPU starts at the ELF entry with the UHI convention: `a0 = -2` and `a1` = the devicetree's KSEG0 address with `-dtb`, `a0 = 0` without. `-append` replaces `/chosen/bootargs` and `-initrd` sets `/chosen/linux,initrd-start` and `-end`, so both need `-dtb`. The devicetree and the initrd sit below the last 1 MiB of RAM. `flash=` is optional here: without it the chip is blank (erased) and not backed by a file. A watchdog reset starts the kernel again. The stock-flash path is unchanged.
+
+jnilo1's kernel reads only its built-in devicetree. Taking a devicetree passed this way first is a change to its `plat_mem_setup()` (`arch/mips/realtek/setup.c`), proposed together with the tests.
+
+T-emu-8's checks run on this path as rtl8196e-linux's `tests/qemu/` ([leon-wbr/rtl8196e-linux](https://github.com/leon-wbr/rtl8196e-linux), branch `tests-qemu`). They need no flash backup. It builds the platform kernel twice with the reference configuration and `CONFIG_BLK_DEV_INITRD`, once with `CONFIG_RTL8196E_ETH_MULTI_IFACE` and once without, plus a static BusyBox initramfs. The kernel with the option boots with this board's devicetree (`toolchain/kernel/dts/`, carried in the kit until the board is upstream) and gets these checks:
+
+- With the cable in each LAN jack in turn: carrier on eth0 and none on eth1, a ping to the host, and the host reaches the guest's TCP port 23.
+- With a second cable in port 0: eth1 pings slirp's 10.0.2.2, the PVIDs read back as 2 and 1, and neither capture carries the other side's MAC or addresses.
+
+The kernel without the option boots with the Lidl gateway's devicetree (eth0 = port 4) and gets the LAN checks on port 4 with no eth1. On this machine:
+
+```sh
+SRC=/Volumes/totolink-build/emu/qemu-src-direct reeve heavy --priority low -- emu/build-qemu.sh
+# in the toolchain image, from the kit's checkout K on the build volume:
+#   OUT=/w/emu/direct-out BUILD_ROOT=/w/emu/direct-kbuild bash K/tests/qemu/build.sh
+python3 -I K/tests/qemu/run_tests.py --qemu /Volumes/totolink-build/emu/qemu-src-direct/build/qemu-system-mips \
+  --out /Volumes/totolink-build/emu/direct-out
+```
 
 ## Fidelity
 
