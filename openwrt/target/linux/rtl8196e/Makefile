@@ -23,4 +23,21 @@ DEFAULT_PACKAGES += n302r-parachute rpcd n302r-wifi-import
 # the TLS stack it fetches with) and no PPPoE (the WAN is DHCP)
 DEFAULT_PACKAGES += -ca-bundle -libustream-mbedtls -uclient-fetch -ppp -ppp-mod-pppoe -ustp
 
+# I-MEM (imem/imem.sh): the first link leaves the window empty, then the policy's sections move into it and vmlinux is
+# relinked and gated
+IMEM:=$(PLATFORM_DIR)/imem/imem.sh
+IMEM_POLICY:=$(PLATFORM_DIR)/imem/$(LINUX_VERSION).tsv
+
+define Kernel/CompileModules
+	$(IMEM) reset $(LINUX_DIR) $(IMEM_POLICY)
+	$(call Kernel/CompileModules/Default)
+endef
+
+define Kernel/CompileImage
+	$(IMEM) apply $(LINUX_DIR) $(IMEM_POLICY)
+	+$(KERNEL_MAKE) $(KERNEL_MAKEOPTS_IMAGE) KBUILD_LDFLAGS="`$(IMEM) ldflags $(LINUX_DIR) $(IMEM_POLICY)`" $(KERNELNAME)
+	$(IMEM) verify $(LINUX_DIR) $(IMEM_POLICY) $(KERNEL_CROSS)
+	$(call Kernel/CopyImage)
+endef
+
 $(eval $(call BuildTarget))

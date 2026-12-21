@@ -2,7 +2,7 @@
 . /lib/functions/system.sh
 
 board_config_update
-# eth0: LAN jacks 1-4, eth1: the WAN jack (rtl8196e-eth-wan-port.patch, interface@1 in the board DTS)
+# eth0: LAN jacks 1-4, eth1: the WAN jack (CONFIG_RTL8196E_ETH_MULTI_IFACE, interface@1 in the board DTS)
 ucidef_set_interfaces_lan_wan "eth0" "eth1"
 # H601 nic0Addr (U6): preinit's 06_n302r_eth0_mac puts it on eth0 before eth0 first comes up; br-lan gets the same
 # address explicitly, not inherited

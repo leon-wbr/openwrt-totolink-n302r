@@ -3,7 +3,7 @@
 # Runs inside the OpenWrt build image (IMG=totolink-openwrt-build TIMEOUT=300m toolchain/indocker.sh openwrt/build.sh
 # [STEP…]): OpenWrt main (MANIFEST.tsv's openwrt-main commit) at /w/openwrt with our rtl8196e target and Lexra toolchain.
 #   setup       clone, apply openwrt/patches, assemble target/linux/rtl8196e (ours + jnilo1's 6.18 patches and overlay at
-#               jnilo1.pin + toolchain/kernel/patches + the board DTS), the Lexra binutils/gcc/musl patches, feeds, .config
+#               jnilo1.pin + its I-MEM tools + toolchain/kernel/patches + the board DTS), the Lexra binutils/gcc/musl patches, feeds, .config
 #   STEP…       make targets after setup, e.g. toolchain/install target/linux/compile world; default: world
 # BASE=25.12 (M5's default; BASE=main for M3's): openwrt-25.12 at /w/openwrt-25.12 instead, with main's target/linux/generic (kernel-6.18, config-6.18,
 # backport/pending/hack-6.18, files), package/kernel/linux and include/netfilter.mk at OWRT_MAIN: a hybrid OpenWrt
@@ -42,6 +42,7 @@ fi
 for p in /r/openwrt/patches/*.patch; do git apply "$p"; done
 
 rm -rf $T && rsync -a /r/openwrt/target/linux/rtl8196e/ $T/ && cp -p /r/tools/webimg.py $T/image/
+cp -p "$J"/imem/{apply_local_holes,verify_policy,scan_dynamic_code}.py $T/imem/
 mkdir -p $T/patches-6.18 $T/files-6.18 $T/base-files/www
 for name in ring snapshot; do ln -s /tmp/stall/$name "$T/base-files/www/$name"; done
 for p in "$J"/patches-6.18/*.patch; do cp -p "$p" "$T/patches-6.18/0$(basename "$p")"; done
@@ -136,4 +137,7 @@ for f in $(find $R -type f) $(ls -d build_dir/target-*/linux-rtl8196e_generic/li
   n=$((n + 1))
 done
 echo "ISA gate: $n ELF files, no lwl/lwr/swl/swr/rdhwr/mul/teq/tne"
+# the kernel build already ran this gate (target/linux/rtl8196e/Makefile); again here for the log
+LK=$(ls -d $K/linux-6.18.*)
+sh $T/imem/imem.sh verify $LK $T/imem/${LK##*/linux-}.tsv $X
 echo "OPENWRT_OK"

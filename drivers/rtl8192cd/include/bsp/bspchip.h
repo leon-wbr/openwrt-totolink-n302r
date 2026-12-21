@@ -146,7 +146,7 @@
 #define BSP_PCM_IRQ             (BSP_IRQ_ICTL_BASE + 19)
 #define BSP_SECURITY_IRQ        (BSP_IRQ_ICTL_BASE + 20)
 #define BSP_GDMA_IRQ            (BSP_IRQ_ICTL_BASE + 23)
-#define BSP_PCIE_IRQ            (16 + 21)	/* 6.18: jnilo1 intc legacy domain, virq 16 + GIMR bit 21 (toolchain/kernel/patches/drivers-irqchip-rtl819x-pcie-irq.patch) */
+#define BSP_PCIE_IRQ            (16 + 21)	/* 6.18: jnilo1 intc legacy domain, virq 16 + GIMR bit 21 (irq-rtl819x 1.3, rtl8196e-linux v1.2.0) */
 #define BSP_PCIE2_IRQ           (13)	/* BSP_IRQ_LOPI_BASE + 5	*/
 
 /*
