@@ -64,7 +64,7 @@ Skipped: the plan's zero items (squashfs BCJ, XZ kernel, squashfs tuning, nftabl
 
 ### M5 + kiln (image 3)
 
-M5 plus the kiln web UI on uhttpd (port 80), with the ka and de language packs, UPnP (miniupnpd-nftables) and watchcat with their kiln pages. No package manager. Built from kiln 8b87946 (main, with #53: ubus batching, `kiln snapshot`, the login memory gate and uhttpd limits for 64 MiB and less), packages-25.12 40286ea and luci-25.12 a82301f (21 Dec): sha256 66c641e5…, kernel 1,611,664 B, squashfs 1,948,244 B, image 3,562,097 B, 206,223 B free before the flash log. (Before: kiln ecc90b7, 14 Dec, sha256 39ed9f40…, image 3,584,153 B.)
+M5 plus the kiln web UI on uhttpd (port 80), with the ka and de language packs, UPnP (miniupnpd-nftables) and watchcat with their kiln pages. No package manager. Built from kiln 8b87946 (main, with #53: ubus batching, `kiln snapshot`, the login memory gate and uhttpd limits for 64 MiB and less), packages-25.12 40286ea and luci-25.12 a82301f, with rtl8196e-linux v1.2.0 and its I-MEM policy (21 Dec): sha256 3161842c…, kernel 1,612,928 B, squashfs 1,948,252 B, image 3,562,105 B, 206,215 B free before the flash log. (On v1.0.1: sha256 66c641e5…, kernel 1,611,664 B, image 3,562,097 B. Before: kiln ecc90b7, 14 Dec, sha256 39ed9f40…, image 3,584,153 B.)
 
 ```sh
 openwrt/kiln/feed.sh KILN PACKAGES_25_12 LUCI_25_12   # out/kiln-feed: kiln with openwrt/kiln/n302r-m5.json, LuCI 25.12's rpcd-mod-luci, miniupnpd and libcap-ng from packages 25.12
