@@ -28,7 +28,7 @@ tests/emu/run.sh t7                             # one emulator group, here T-emu
 
 The host tests need Python 3 and nothing else. Some of them skip unless a flash backup of a real unit is present.
 
-The emulator is QEMU with a Lexra CPU mode and an RTL8196E board (`emu/qemu/`). It boots a real unit's 4 MiB flash from the reset vector, through the stock bootloader. It needs that flash backup (`backup/mtd0.bin` and the other partitions, never committed). The tests write an image the way the bootloader's TFTP recovery does, boot it, log in, and check the parachute, the overlay, factory reset, the Wi-Fi scripts and the way back to stock. Every image has to pass them before it goes to the unit. [The rtl8196e emulator](emulator.md) describes each test.
+The emulator is QEMU with a Lexra CPU mode and an RTL8196E board (the patches in rtl8196e-linux's `tests/qemu/qemu/`, built by `emu/build-qemu.sh`). It boots a real unit's 4 MiB flash from the reset vector, through the stock bootloader. It needs that flash backup (`backup/mtd0.bin` and the other partitions, never committed). The tests write an image the way the bootloader's TFTP recovery does, boot it, log in, and check the parachute, the overlay, factory reset, the Wi-Fi scripts and the way back to stock. Every image has to pass them before it goes to the unit. [The rtl8196e emulator](emulator.md) describes each test.
 
 ## Repository layout
 

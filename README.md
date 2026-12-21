@@ -145,12 +145,13 @@ The router stays in this repository. Each reason alone would be enough:
 
 ### What can go upstream
 
-Only the kernel fixes have gone upstream so far ([Upstreaming and maintenance](docs/upstream.md)).
+The kernel fixes and the emulator have gone upstream so far ([Upstreaming and maintenance](docs/upstream.md)).
 
 - [ ] An rpcd crash fix, with a QEMU reproduction. Ready to send.
 - [ ] `tools/webimg.py`, for Realtek's `.web` image format, as a C tool for OpenWrt's `firmware-utils`.
 - [ ] LuCI fixes and Georgian translations from Kiln.
 - [x] Kernel fixes, to [jnilo1/rtl8196e-linux ↗](https://github.com/jnilo1/rtl8196e-linux): merged, released in v1.2.0.
+- [x] The RTL8196E QEMU machine and its Ethernet tests, to [jnilo1/rtl8196e-linux ↗](https://github.com/jnilo1/rtl8196e-linux): merged (#5), on its main after v1.2.0.
 
 ## Further documentation
 

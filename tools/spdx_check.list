@@ -10,7 +10,6 @@ openwrt/kiln/network.wireless GPL-2.0-only
 openwrt/patches/*.patch GPL-2.0-only
 openwrt/target/linux/*/patches-*/*.patch GPL-2.0-only
 toolchain/kernel/patches/*.patch GPL-2.0-only
-emu/qemu/*.patch GPL-2.0-or-later
 toolchain/patches/gcc/** GPL-3.0-or-later
 toolchain/patches/musl/** MIT
 upstream/rpcd/*.patch ISC
