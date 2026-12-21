@@ -1,7 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-only
 # Builds qemu-system-mips with the rtl8196e machine on the build volume ($VOL).
-#   emu/build-qemu.sh            clone v11.1.4 + apply emu/qemu/*.patch if needed, then build
+#   emu/build-qemu.sh            clone v11.1.4 + apply rtl8196e-linux's tests/qemu/qemu/*.patch at toolchain/jnilo1.pin
+#                                if needed, then build
 # Quiet: nice 19, make -j2. Run it through `reeve heavy --priority low`.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -15,7 +16,10 @@ if [ ! -d "$SRC/.git" ]; then
   git clone -q --depth 1 -b v11.1.4 https://gitlab.com/qemu-project/qemu.git "$SRC"
   git -C "$SRC" checkout -q -b rtl8196e
 fi
-for p in "$HERE"/qemu/*.patch; do  # also the patches an existing checkout is missing
+bash "$HERE/../toolchain/platform.sh" "$VOL"
+P=$(mktemp -d) && trap 'rm -rf "$P"' EXIT
+git -C "$VOL/src/rtl8196e-linux" archive HEAD tests/qemu/qemu | tar -x -C "$P"
+for p in "$P"/tests/qemu/qemu/*.patch; do  # also the patches an existing checkout is missing
   ! git -C "$SRC" apply --check "$p" 2>/dev/null || git -C "$SRC" -c user.name=emu -c user.email=emu@localhost am -q "$p"
 done
 cd "$SRC"
