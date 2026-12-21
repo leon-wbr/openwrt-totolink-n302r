@@ -961,14 +961,15 @@ class T7_openwrt(T5_u5):
 
     @staticmethod
     def again(run):
-        """insmod 8192cd stalls the box for seconds (T5's wifi_tried): retry a connection that never got to the shell."""
-        for _ in range(5):
+        """insmod 8192cd stalls the box for seconds (T5's wifi_tried), and the console's prompt comes while first boot's
+        S10boot still runs, a minute or more before dropbear listens: retry a connection that never got to the shell."""
+        end = time.time() + 180
+        while True:
             r = run()
             if r.returncode != 255 or not re.search(r"banner exchange|kex_exchange_identification|Connection (refused|"
-                                                    r"timed out|reset)", r.stderr):
+                                                    r"timed out|reset)", r.stderr) or time.time() > end:
                 return r
             time.sleep(10)
-        return r
 
     def ssh(self, cmd, timeout=120):
         return self.again(lambda: super(T7_openwrt, self).ssh(cmd, timeout))
@@ -1455,13 +1456,15 @@ class T9_kiln(T7_openwrt):
         e = self.boot_armed("t9u")
         try:
             r = self.ssh("printf 'kiln-emu\\nkiln-emu\\n' | passwd root >/dev/null 2>&1; "
-                         "ls /usr/sbin/miniupnpd /etc/init.d/watchcat /www/kiln/m/iapp.js; free; df -k /overlay")
+                         "ls /usr/sbin/miniupnpd /etc/init.d/watchcat /www/kiln/m-*/iapp.js; free; df -k /overlay")
             print(r.stdout, r.stderr)
             self.assertEqual(r.returncode, 0, r.stderr)
             page = emu.http_get("/", port=emu.HTTP_PORT)
             self.assertIn(b"200 OK", page.split(b"\r\n")[0])
-            self.assertIn(b"/kiln/m/iapp.js", page)
-            self.assertIn(b"200 OK", emu.http_get("/kiln/m/iapp.js", port=emu.HTTP_PORT).split(b"\r\n")[0])
+            entry = re.search(rb'src="(/kiln/m-[\w-]+/iapp\.js)"', page)     # kiln's versioned module directory (46)
+            self.assertTrue(entry, page)
+            app = emu.http_get(entry[1].decode(), port=emu.HTTP_PORT)
+            self.assertIn(b"200 OK", app.split(b"\r\n")[0])
             login = self.ubus("session", "login", {"username": "root", "password": "kiln-emu"})
             sid = login["result"][1]["ubus_rpc_session"]
             board = self.ubus("system", "board", {}, sid=sid)
@@ -1470,14 +1473,13 @@ class T9_kiln(T7_openwrt):
             self.assertIn("model", board["result"][1])
             self.assertEqual(self.ubus("session", "login", {"username": "root", "password": "wrong"})["result"][0], 6)
             # The Overview's cards: LuCI lists them with fs.list over /ubus, but kiln bundles them, so rpcd finds no
-            # such directory and kiln's fs.list answers from iapp.js's module registry instead.
+            # such directory and kiln's fs.list (ecc90b7) answers from the entry module's registry instead.
             inc = "/www/luci-static/resources/view/status/include"
             listing = self.ubus("file", "list", {"path": inc}, sid=sid)
-            app = emu.http_get("/kiln/m/iapp.js", port=emu.HTTP_PORT)
             cards = sorted(set(re.findall(rb"view\.status\.include\.(\w+)", app)))
             print("file list", inc, listing["result"], "iapp.js cards:", b" ".join(cards).decode())
             self.assertEqual(listing["result"][0], 4)
-            self.assertIn(rb"\/luci-static\/resources\/(.+?)\/?$/.exec", app)   # kiln's fs.list of bundled modules
+            self.assertRegex(app, rb"/\^\\/www(\.\*)?\\/luci-static\\/resources\\/\(\.\+\?\)\\/\?\$/\.exec")
             self.assertEqual(cards, [b"10_system", b"20_memory", b"25_storage", b"29_ports", b"30_network",
                                      b"40_dhcp", b"60_wifi", b"80_upnp"])
         finally:

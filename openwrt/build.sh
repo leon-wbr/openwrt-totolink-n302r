@@ -73,6 +73,8 @@ echo 'src-link n302r /r/openwrt/feed' > feeds.conf  # everything else (fw4, nfta
 # KILN=1: image 3 with out/kiln-feed from openwrt/kiln/feed.sh (docs/openwrt.md, "M5 + kiln"); KILN=0 or unset: no web interface
 [ "${KILN:-0}" != 0 ] || KILN=
 [ -z "${KILN:-}" ] || echo 'src-link kiln /r/out/kiln-feed' >> feeds.conf
+rm -rf package/system/rpcd/patches
+[ -z "${KILN:-}" ] || { mkdir -p package/system/rpcd/patches && cp /r/out/kiln-rpcd/*.patch package/system/rpcd/patches/; }
 mkdir -p /r/openwrt/feed
 ./scripts/feeds update -a >/dev/null && ./scripts/feeds install -a >/dev/null
 for d in /r/openwrt/feed/*/; do  # a package the scan missed would just be left out of the image
