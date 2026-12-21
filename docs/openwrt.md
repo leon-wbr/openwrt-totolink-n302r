@@ -14,7 +14,7 @@ M5 is M3's image on a new base plus every measured space gain of the space plan 
 
 ### Base
 
-openwrt-25.12 at v25.12.7 (9b2171e9) with the parts the 6.18 kernel forces from main at fec9a568: `target/linux/generic` (kernel-6.18, config-6.18, backport/pending/hack-6.18, files), `package/kernel/linux` and `include/netfilter.mk` (6.18's module names and dependencies: 25.12's kmod-nf-flow lacks the nf_tables dependency 6.18 has). Linux 6.18.67. Everything else is 25.12's: gcc 15.2, binutils 2.45, musl 1.2.5 (jnilo1's Lexra patch for 1.2.6 with the crtn.s hunk rebased onto 1.2.5's `j $ra`), userland. `CONFIG_SIGN_FIRMWARE` doesn't exist in 25.12, so the config check skips symbols a base doesn't know. Same packages as M3 but `ucode-mod-digest` (not in 25.12). It's a hybrid OpenWrt doesn't ship.
+openwrt-25.12 at v25.12.7 (9b2171e9) with the parts the 6.18 kernel forces from main at e8dd3e1e: `target/linux/generic` (kernel-6.18, config-6.18, backport/pending/hack-6.18, files), `package/kernel/linux` and `include/netfilter.mk` (6.18's module names and dependencies: 25.12's kmod-nf-flow lacks the nf_tables dependency 6.18 has). Linux 6.18.68. Everything else is 25.12's: gcc 15.2, binutils 2.45, musl 1.2.5 (jnilo1's Lexra patch for 1.2.6 with the crtn.s hunk rebased onto 1.2.5's `j $ra`), userland. `CONFIG_SIGN_FIRMWARE` doesn't exist in 25.12, so the config check skips symbols a base doesn't know. Same packages as M3 but `ucode-mod-digest` (not in 25.12). It's a hybrid OpenWrt doesn't ship.
 
 ### Layout
 
@@ -64,7 +64,7 @@ Skipped: the plan's zero items (squashfs BCJ, XZ kernel, squashfs tuning, nftabl
 
 ### M5 + kiln (image 3)
 
-M5 plus the kiln web UI on uhttpd (port 80), with the ka and de language packs, UPnP (miniupnpd-nftables) and watchcat with their kiln pages. No package manager. Built from kiln 8b87946 (main, with #53: ubus batching, `kiln snapshot`, the login memory gate and uhttpd limits for 64 MiB and less), packages-25.12 68f46d5 and luci-25.12 f868ae9 on OpenWrt v25.12.7, with rtl8196e-linux v1.2.0 and its I-MEM policy (21 Dec): sha256 ac4bbefe…, kernel 1,612,912 B, squashfs 1,949,812 B, image 3,563,665 B, 204,655 B free before the flash log. (On 25.12.6+ with packages 40286ea and luci a82301f: sha256 3161842c…, image 3,562,105 B. On v1.0.1: sha256 66c641e5…, kernel 1,611,664 B, image 3,562,097 B. Before: kiln ecc90b7, 14 Dec, sha256 39ed9f40…, image 3,584,153 B.)
+M5 plus the kiln web UI on uhttpd (port 80), with the ka and de language packs, UPnP (miniupnpd-nftables) and watchcat with their kiln pages. No package manager. Built from kiln 8b87946 (main, with #53: ubus batching, `kiln snapshot`, the login memory gate and uhttpd limits for 64 MiB and less), packages-25.12 68f46d5 and luci-25.12 f868ae9 on OpenWrt v25.12.7 with Linux 6.18.68, with rtl8196e-linux v1.2.0 and its I-MEM policy (21 Dec): sha256 9295b49b…, kernel 1,614,032 B, squashfs 1,949,796 B, image 3,567,745 B, 200,575 B free before the flash log. (On 6.18.67: sha256 ac4bbefe…, kernel 1,612,912 B, image 3,563,665 B. On 25.12.6+ with packages 40286ea and luci a82301f: sha256 3161842c…, image 3,562,105 B. On v1.0.1: sha256 66c641e5…, kernel 1,611,664 B, image 3,562,097 B. Before: kiln ecc90b7, 14 Dec, sha256 39ed9f40…, image 3,584,153 B.)
 
 ```sh
 openwrt/kiln/feed.sh KILN PACKAGES_25_12 LUCI_25_12   # out/kiln-feed: kiln with openwrt/kiln/n302r-m5.json, LuCI 25.12's rpcd-mod-luci, miniupnpd and libcap-ng from packages 25.12

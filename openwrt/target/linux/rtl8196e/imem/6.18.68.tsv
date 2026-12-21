@@ -1,5 +1,5 @@
 # RTL8196E production I-MEM policy v1
-# Linux 6.18.67; 82 sections; estimated occupation 14908/15872 bytes.
+# Linux 6.18.68 (the 6.18.67 selection, unchanged); 82 sections; estimated occupation 14908/15872 bytes.
 # Selected from the gateway's empty-window profiles captured on 6.18.66 (2 idle, 2 TX, 2 RX),
 # objective TX + 0.1 x RX coverage; bootstrap median byte retention 96.0% (200 replicates).
 # SPDX-License-Identifier: MIT

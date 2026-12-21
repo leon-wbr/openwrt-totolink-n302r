@@ -15,7 +15,7 @@ O=/w/openwrt SRC=/w/src/openwrt-main
 OWRT=6fb4399f592adfbb439931188b78d090f381d21f
 if [ "$BASE" = 25.12 ]; then
   O=/w/openwrt-25.12 SRC=/w/src/openwrt-upstream
-  OWRT=9b2171e9c4934faed2e074f9075c26686b55b505 OWRT_MAIN=fec9a568eac4a5725dc6da9ba241026e6aecbce3
+  OWRT=9b2171e9c4934faed2e074f9075c26686b55b505 OWRT_MAIN=e8dd3e1e151387c809c63eb49df1bfd3a309672b
 fi
 bash /r/toolchain/platform.sh /w
 J=/w/src/rtl8196e-linux/kernel
