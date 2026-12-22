@@ -101,7 +101,7 @@ What we carry on top of it (the PCIe IRQ route, DMA cache exports, carrier on ev
 | Patch | What it does | Upstream? |
 |---|---|---|
 | `toolchain/kernel/patches/n302r-board.patch` | the N302R's DTB in Kconfig and the dts Makefile | no, N302R only |
-| `toolchain/kernel/patches/rtl8196e-eth-wan-mac-change.patch` | eth1 takes a new MAC or MTU while it is down, as netifd sets a cloned WAN MAC, and programs the switch with it when it opens. Upstream refuses with `-EBUSY` while eth0 is up, so that only eth0's open and the reset worker write the switch tables; ours has a lock against the worker | to be offered |
+| `toolchain/kernel/patches/rtl8196e-eth-wan-mac-change.patch` | eth1 takes a new MAC or MTU while it is down, as netifd sets a cloned WAN MAC, and programs the switch with it when it opens; the broadcast entries move to L2 ways of their own, because a MAC whose bytes XOR to 0 shares their row. Upstream refuses with `-EBUSY` while eth0 is up, so that only eth0's open and the reset worker write the switch tables; ours has a lock against the worker | to be offered |
 | `toolchain/kernel/patches/net-wireless-Kconfig-n302r-wext.patch` | wireless extensions for the vendor Wi-Fi driver | no, only for `rtl8192cd` |
 | `openwrt/target/linux/rtl8196e/patches-6.18/951-lzma-build-as-modules.patch` | LZMA for JFFS2 as a module | no, OpenWrt and our flash size |
 | `openwrt/target/linux/rtl8196e/patches-6.18/952-mtdsplit-cs6c.patch` | the `cs6c` firmware splitter | no, see section 1 |

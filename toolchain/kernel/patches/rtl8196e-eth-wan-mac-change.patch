@@ -17,7 +17,28 @@
  	struct rtl8196e_ring *ring;
  	struct rtl8196e_dt_iface iface;
  	struct timer_list link_timer;
-@@ -1159,6 +1162,7 @@
+@@ -706,8 +709,9 @@
+ }
+ 
+ /*
+- * Static toCPU entry for @mac and the broadcast entry in FID @fid, in way @fid
+- * of their rows so that the LAN and WAN entries never evict each other.
++ * Static toCPU entry for @mac in way @fid and the broadcast entry in way @fid + 2
++ * of their rows, so that neither the LAN and WAN entries nor a MAC whose bytes XOR
++ * to 0, which shares the broadcast's row, evict each other.
+  */
+ static int rtl8196e_l2_to_cpu(struct rtl8196e_priv *priv, const u8 *mac, u8 fid, u16 ports)
+ {
+@@ -716,7 +720,7 @@
+ 	ret = rtl8196e_hw_l2_add_cpu_entry(&priv->hw, mac, fid, fid, 0);
+ 	if (ret)
+ 		return ret;
+-	ret = rtl8196e_hw_l2_add_bcast_entry(&priv->hw, fid, fid, ports | rtl8196e_cpu_port_mask);
++	ret = rtl8196e_hw_l2_add_bcast_entry(&priv->hw, fid, fid + 2, ports | rtl8196e_cpu_port_mask);
+ 	if (ret)
+ 		netdev_warn(priv->ndev, "L2 broadcast entry failed (%d)\n", ret);
+ 	return rtl8196e_hw_l2_check_cpu_entry(&priv->hw, mac, fid, fid);
+@@ -1159,6 +1163,7 @@
  	/* The deep part our ring resync lacks: reset the switch silicon. A
  	 * best-effort L2-clear failure here is warned, not fatal — the real
  	 * "did the reset take" check is hw_reprogram (PHY/VLAN/NETIF/L2 entry). */
@@ -25,7 +46,7 @@
  	ret = rtl8196e_hw_swcore_reset(&priv->hw);
  	if (ret)
  		netdev_warn(ndev, "switch core reset: L2 clear failed (%d), continuing\n", ret);
-@@ -1168,16 +1172,17 @@
+@@ -1168,16 +1173,17 @@
  		netdev_warn(ndev, "switch core reset: LED mode replay failed (%d)\n",
  			    ret);
  	ret = rtl8196e_hw_reprogram(priv);
@@ -49,7 +70,7 @@
  		napi_enable(&priv->napi);
  		netif_carrier_off(ndev);
  		rtl8196e_wan_carrier_off(priv);
-@@ -1201,7 +1206,6 @@
+@@ -1201,7 +1207,6 @@
  		return;
  	}
  
@@ -57,7 +78,7 @@
  	priv->swcore_retry_count = 0;
  	timer_delete_sync(&priv->swcore_retry_timer);
  	/* Balance napi_disable() only after the recovery state is final. */
-@@ -1535,11 +1539,44 @@
+@@ -1535,11 +1540,44 @@
  	return *(struct rtl8196e_priv **)netdev_priv(wan);
  }
  
@@ -103,12 +124,10 @@
  
  	if (!ret)
  		rtl8196e_wan_update_carrier(priv);
-@@ -1568,22 +1605,11 @@
- 		wan->stats.tx_dropped++;
- 	}
+@@ -1570,20 +1608,9 @@
  	return NETDEV_TX_OK;
--}
--
+ }
+ 
 -static int rtl8196e_wan_set_mac_address(struct net_device *wan, void *p)
 -{
 -	struct rtl8196e_priv *priv = rtl8196e_wan_priv(wan);
@@ -116,8 +135,8 @@
 -	if (netif_running(priv->ndev))
 -		return -EBUSY;
 -	return eth_mac_addr(wan, p);
- }
- 
+-}
+-
  static int rtl8196e_wan_change_mtu(struct net_device *wan, int new_mtu)
  {
 -	struct rtl8196e_priv *priv = rtl8196e_wan_priv(wan);
@@ -127,7 +146,7 @@
  		return -EBUSY;
  	WRITE_ONCE(wan->mtu, new_mtu);
  	return 0;
-@@ -1593,7 +1619,7 @@
+@@ -1593,7 +1620,7 @@
  	.ndo_open = rtl8196e_wan_open,
  	.ndo_stop = rtl8196e_wan_stop,
  	.ndo_start_xmit = rtl8196e_wan_xmit,
@@ -136,7 +155,7 @@
  	.ndo_change_mtu = rtl8196e_wan_change_mtu,
  };
  
-@@ -2066,6 +2092,7 @@
+@@ -2066,6 +2093,7 @@
  	timer_setup(&priv->tx_reclaim_timer, rtl8196e_tx_reclaim_timer_fn, 0);
  	timer_setup(&priv->swcore_check_timer, rtl8196e_swcore_check_timer_fn, 0);
  	timer_setup(&priv->swcore_retry_timer, rtl8196e_swcore_retry_timer_fn, 0);

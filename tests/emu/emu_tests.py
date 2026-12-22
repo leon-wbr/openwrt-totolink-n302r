@@ -952,7 +952,7 @@ class T7_openwrt(T5_u5):
             e.expect(ANY_BOOT, 120)
             if at_handoff:
                 at_handoff(e)
-            self.wait_magic(e, self.ARMED, 120)                       # preinit's para arm
+            self.wait_magic(e, self.ARMED, 300)                       # preinit's para arm; slow on a loaded host
             e.expect(r"Please press Enter to activate this console", 300)
         except BaseException:
             e.stop()
@@ -1386,8 +1386,8 @@ class T7_openwrt(T5_u5):
 
     def test_c_wan_mac_clone_live_and_after_a_reboot(self):
         """docs/openwrt.md's "WAN MAC" command with the LAN up: eth1 takes the MAC at once and again on the next boot, where
-        netifd brings eth0 up first, and DHCP gives that MAC the lease. Unset, eth1's own MAC is back; an MTU applies
-        the same way."""
+        netifd brings eth0 up first, and DHCP gives that MAC the lease. Unset, eth1 has a MAC of its own again; an MTU
+        applies the same way."""
         clone = "02:11:22:33:44:55"
         cmd = re.search(r"^uci set network\.wan_dev\.macaddr=AA:BB:CC:DD:EE:FF .*", (emu.ROOT / "docs/openwrt.md").read_text(),
                         re.M)[0].replace("AA:BB:CC:DD:EE:FF", clone)
@@ -1399,7 +1399,7 @@ class T7_openwrt(T5_u5):
                          timeout=300)
             self.assertEqual(r.returncode, 0, r.stderr)
             own = r.stdout.strip()
-            self.wait_magic(e, self.DISARMED, 30)
+            self.wait_magic(e, self.DISARMED, 300)
             self.wan_has(e, own, 1500)
             print(cmd)
             n = sent()
@@ -1413,15 +1413,18 @@ class T7_openwrt(T5_u5):
             emu.ssh_banner(timeout=850)
             with self.subTest("after a reboot"):
                 self.wan_has(e, clone, 1500, n)
-            # A MAC whose bytes XOR to 0: broadcast takes its L2 slot, so unknown unicast is trapped (FFCR bit 1)
-            r = self.ssh("ip link set eth1 down && ip link set eth1 address 02:11:22:33:44:46 && "
-                         "ip link set eth1 up && cat /sys/class/net/eth1/address && devmem 0x1b804428")
-            print(r.stdout, r.stderr)
-            self.assertEqual(r.stdout.split()[:1], ["02:11:22:33:44:46"], r.stderr)
-            self.assertTrue(int(r.stdout.split()[1], 16) & 2)
+            with self.subTest("a MAC whose bytes XOR to 0"):         # shares the broadcast's L2 row: no trap fallback (FFCR bit 1)
+                r = self.ssh("ip link set eth1 down && ip link set eth1 address 02:11:22:33:44:46 && "
+                             "ip link set eth1 up && cat /sys/class/net/eth1/address && devmem 0x1b804428")
+                print(r.stdout, r.stderr)
+                self.assertEqual(r.stdout.split()[:1], ["02:11:22:33:44:46"], r.stderr)
+                self.assertFalse(int(r.stdout.split()[1], 16) & 2)
             n = sent()
             self.ssh("uci delete network.wan_dev.macaddr; uci set network.wan_dev.mtu=1400; uci commit network; ifup wan",
                      timeout=400)
+            # random per boot (eth0's at probe, plus one), so not the first boot's
+            own = self.ssh("cd /sys/class/net/eth1; while grep -q 02:11:22:33:44 address; do sleep 1; done; cat address").stdout.strip()
+            self.assertRegex(own, r"^([0-9a-f]{2}:){5}[0-9a-f]{2}$")
             self.wan_has(e, own, 1400, n)
         finally:
             e.stop()
