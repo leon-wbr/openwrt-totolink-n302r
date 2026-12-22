@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-only
 # Runs inside the toolchain image (toolchain/indocker.sh toolchain/kernel/trim.sh [measure|final]): the N302R kernel,
-# trimmed for the cr6c slot, in its own copy of the shared tree (/w/kernel/linux-6.18.66-trim), so wifi-port's
-# /w/kernel/linux-6.18.66 and its .config stay as they are. 8192cd.ko is built against this copy for the image.
+# trimmed for the cr6c slot, in its own copy of the shared tree (/w/kernel/linux-$V-trim), so wifi-port's
+# /w/kernel/linux-$V and its .config stay as they are. 8192cd.ko is built against this copy for the image.
 #   measure [FROM]  each "# stage:" of trim.config cumulatively; sizes to /r/out/kernel/stages.tsv (from stage FROM on); then as final (the last
 #            stage is the whole trim.config)
 #   final    the whole trim.config; /r/out/kernel/{vmlinuz.bin,entry,config,Module.symvers,modules/}
@@ -10,7 +10,7 @@
 set -euo pipefail
 J=/w/src/rtl8196e-linux/kernel
 T=/r/toolchain/kernel
-S=/w/kernel/linux-6.18.66
+S=/w/kernel/linux-$(awk '$1=="6.18"{print $2}' "$J/lines.tsv")
 K=${KTREE:-$S-trim}
 O=${KOUT:-/r/out/kernel}
 LIMIT=$((0x120000 - 0x8000))
