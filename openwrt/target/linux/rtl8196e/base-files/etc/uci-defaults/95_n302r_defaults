@@ -1,5 +1,5 @@
 #!/bin/sh
-# Image 4's defaults (also after a factory reset): the N302R's hostname and Georgia's time zone (Magti's customers),
+# Image 4's defaults (also after a factory reset): the N302R's hostname and a default time zone,
 # uhttpd without the HTTPS and Lua lines (the image has neither TLS nor Lua), and two init scripts fewer at boot.
 [ "$(uci -q get system.@system[0].hostname)" = OpenWrt ] && uci -q batch <<-UCI
 	set system.@system[0].hostname='n302r'

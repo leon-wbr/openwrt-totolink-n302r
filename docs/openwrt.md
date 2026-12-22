@@ -86,7 +86,7 @@ T-emu-9 (`T9_kiln`, image `EMU_T9_IMAGE`) runs T-emu-7's tests on image 3 and ad
 ### Image 3 on the unit (13–14 Dec, sha256 224d5edd…)
 
 - Boot times from power-on: LAN up (stage 2) after about 208 s, dropbear (stage 3) 216 s, Wi-Fi start 360 s. Plan logins and the 900 s deadline around that: about 11 minutes are left for the first ssh login once dropbear answers.
-- Wi-Fi failed closed with `wifi: failed: set_mib disable_txpwrlmt` (this 8192cd has no such MIB, fixed in /sbin/wifi). Without that line wlan0 came up RUNNING, WPA2 (encmode 4, psk_enable 3, wpa2_cipher 8) with H601's BSSID (5c:92:5e:xx:xx:b0).
+- Wi-Fi failed closed with `wifi: failed: set_mib disable_txpwrlmt` (this 8192cd has no such MIB, fixed in /sbin/wifi). Without that line wlan0 came up RUNNING, WPA2 (encmode 4, psk_enable 3, wpa2_cipher 8) with H601's wlan MAC as its BSSID.
 - n302r-para's loops forked ~31 times a second (CPU 71 % sys, 0 % idle) long after the disarm; now it idles after the disarm (see the parachute section).
 - **watchcat reboots the router every 6 h when the WAN is down.** Its default config (watchcat's own, kept as shipped) is `ping_reboot` to 8.8.8.8 with a 6 h period (`watchcat.sh ping_reboot 21600 30 8.8.8.8`): with no WAN cable, or no route to 8.8.8.8, it reboots at about 6 h of uptime, every 6 h. Each reboot arms the parachute again, so without an ssh login within 900 s the router lands in download mode. Leave the WAN connected, or change or remove the watchcat section (System › Watchcat in kiln, or `uci delete watchcat.@watchcat[0]; uci commit watchcat; /etc/init.d/watchcat restart`).
 
@@ -302,8 +302,8 @@ The way back: `para arm && reboot -f` (or the reset button held 5 s) from OpenWr
 |---|---|---|---|
 | 1 | disarmed | `para status; cat /tmp/para.log` | `cr6c`, stages 1-3, `DISARMED` |
 | 2 | overlay | `mount \| grep overlay; df -k /overlay` | `/dev/mtdblock1 on /overlay type jffs2`, about 96 KiB free |
-| 3 | MACs | `cat /sys/class/net/eth0/address /sys/class/net/br-lan/address` | `14:4d:67:xx:xx:xx` twice (H601) |
-| 4 | Wi-Fi fails closed or comes up encrypted | `grep wifi: /tmp/para.log`; a phone scan | `wifi: import: stock SSID and WPA key imported …` (or the reason it refused), then either the MIB read-back line and **WPA2 Personal**, BSSID 5c:92:5e:xx:xx:b0, or `wifi: failed …` and no AP at all. Never an open AP. A `Can't kmalloc for rtl8192cd_hw` in dmesg (seen once in the emulator) means the 105 KB block wasn't there: Wi-Fi stays off |
+| 3 | MACs | `cat /sys/class/net/eth0/address /sys/class/net/br-lan/address` | H601's nic0Addr twice, e.g. `00:00:5e:00:53:02` |
+| 4 | Wi-Fi fails closed or comes up encrypted | `grep wifi: /tmp/para.log`; a phone scan | `wifi: import: stock SSID and WPA key imported …` (or the reason it refused), then either the MIB read-back line and **WPA2 Personal**, BSSID H601's wlan MAC, or `wifi: failed …` and no AP at all. Never an open AP. A `Can't kmalloc for rtl8192cd_hw` in dmesg (seen once in the emulator) means the 105 KB block wasn't there: Wi-Fi stays off |
 | 5 | NAT | from the Mac on LAN: `ping 1.1.1.1`, `curl -sI https://example.com` | answers through eth1 (WAN by DHCP; the ISP's MAC clone below only when switching the line) |
 | 6 | reset held at power-on | power off, hold reset, power on, keep holding 5 s, release; `ping 192.168.1.6` | **.6 answers** (the bootloader's download mode, independent of OpenWrt). Power-cycle without the button to boot OpenWrt again |
 | 7 | reset held 5 s while running | hold reset 5 s | reboot into download mode, .6 answers |

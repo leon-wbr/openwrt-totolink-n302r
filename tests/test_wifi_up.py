@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WIFI_UP = ROOT / "payload/wifi-up.sh"
 PSK = "not-the-real-key-123"
-MIB = ("hwaddr=5c925e0000b0\nregdomain=3\nssid=N302R\nchannel=0\nauthtype=0\npsk_enable=3\nencmode=4\n802_1x=1\n"
+MIB = ("hwaddr=00005e005301\nregdomain=3\nssid=N302R\nchannel=0\nauthtype=0\npsk_enable=3\nencmode=4\n802_1x=1\n"
        "wpa_cipher=8\nwpa2_cipher=8\n")
 # 8192cd's get_mib: SSID_STRING_T/STRING_T up to a NUL in a fixed buffer, BYTE_T one byte, INT_T four big-endian bytes
 IWPRIV = r'''#!PYTHON -I
@@ -72,7 +72,7 @@ class WifiUp(unittest.TestCase):
         self.assertEqual(r.returncode, 0, log)
         self.assertEqual(calls[-2:], ["ifconfig wlan0 0.0.0.0 up", "brctl addif br0 wlan0"])
         self.assertIn("wifi: ssid, WPA/WPA2-PSK and key read back; wlan0 up", log)
-        self.assertEqual((self.t / "mib/hwaddr").read_text(), "5c925e0000b0")   # the stock MAC through set_mib
+        self.assertEqual((self.t / "mib/hwaddr").read_text(), "00005e005301")   # the stock MAC through set_mib
 
     def test_no_private_ioctls_stays_down(self):   # what the unit's 6.18 did with U5
         r, log, calls = self.run_up(NOPRIV="1")

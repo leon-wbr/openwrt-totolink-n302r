@@ -10,13 +10,13 @@ OpenWrt 25.12 for the **TOTOLINK N302R Plus V3**: a small 2.4 GHz router with a 
 
 **Only V3 is supported.** V1 and V2 are different hardware sold under the same name. [Hardware versions](docs/hardware-versions.md) shows how to tell them apart without opening the case.
 
-This is an independent project. It is not affiliated with or endorsed by TOTOLINK, Realtek, Magti or the OpenWrt project.
+This is an independent project. It is not affiliated with or endorsed by TOTOLINK, Realtek, any internet provider or the OpenWrt project.
 
 ## The goal
 
-Magti, the Georgian ISP, hands this router to its customers. **Any Magti customer should be able to put OpenWrt on their own N302R.** Most of them aren't technical, but they care about speed and security. So:
+Some internet providers hand this router to their customers. **Any of those customers should be able to put OpenWrt on their own N302R.** Most of them aren't technical, but they care about speed and security. So:
 
-- **Support at least as good as the ISP's.** Installing, recovering and updating must be possible from a browser, in Georgian.
+- **Support at least as good as the provider's.** Installing, recovering and updating must be possible from a browser, in Georgian.
 - **As close to an OpenWrt release as possible.** The image is OpenWrt 25.12 with a short list of changes, each one forced by the hardware ([Close to OpenWrt](#close-to-openwrt)). Security fixes then come from OpenWrt itself.
 
 The [Progress](#progress) goals measure the project against this.

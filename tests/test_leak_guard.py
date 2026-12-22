@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""tools/leak_guard.py: CI's guard against the unit's and the home network's identifiers coming back."""
+"""tools/leak_guard.py: CI's guard against concrete hardware addresses and home-network details."""
 import sys
 import unittest
 from pathlib import Path
-from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -15,18 +14,23 @@ def found(text):
 
 
 class Findings(unittest.TestCase):
-    def test_masked_and_test_values_of_the_units_oui_pass(self):
-        self.assertEqual(found("BSSID 5c:92:5e:xx:xx:b0, eth1 5C:92:5E:xx:xx:B1, hwaddr=5c925e0000b0, 5c925e[0-9a-f]{6}"), [])
+    def test_example_macs_pass(self):
+        self.assertEqual(found("BSSID 00:00:5e:00:53:01, hwaddr=00005e005301, 00-00-5E-00-53-FF, clone 02:11:22:33:44:55, "
+                               "macaddr=AA:BB:CC:DD:EE:FF, 00:e0:4c:81:86:86, xx:xx:xx:xx:xx:xx, hwaddr=[0-9a-f]{12}"), [])
 
-    def test_a_concrete_mac_of_the_units_oui_fails_in_any_spelling(self):
+    def test_any_other_mac_fails_in_any_spelling(self):
         # every value here is split, so the guard passes its own tests
-        for mac in ("5c:92:5e:" "12:34:56", "5C-92-5E-" "12-34-56", "hwaddr=5c925e" "123456"):
-            self.assertEqual(found(mac), ["a concrete MAC with the unit's OUI"], mac)
+        for mac in ("00:11:22:" "12:34:56", "00-11-22-" "12-34-56", "hwaddr=001122" "123456", "BSSID: 001122" "ABCDEF",
+                    "00:00:5e:" "00:54:01", "9a:0b:0c:" "0d:0e:0f", "02:0b:0c:" "0d:0e:0f", "BSSID:00:11:22:" "12:34:56",
+                    "00:11:22:" "12:34:56: up", '"mac": "001122' '123456"', "macAddr7=001122" "123456"):
+            self.assertEqual(found(mac), ["a concrete MAC"], mac)
 
-    def test_a_listed_mac_fails_by_its_hash(self):
-        with mock.patch.object(leak_guard, "KNOWN", {leak_guard.digest("0a0b0c0d0e0f")}):
-            self.assertEqual(found("wan 0a:0b:0c:0d:0e:0f"), ["a listed MAC"])
-            self.assertEqual(found("wan 0a:0b:0c:0d:0e:10"), [])
+    def test_a_vendor_prefix_with_the_rest_masked_fails(self):
+        for mac in ("00:11:22:" "xx:xx:56", "00-11-22-" "XX-XX-XX"):
+            self.assertEqual(found(mac), ["a partly masked MAC"], mac)
+
+    def test_commit_ids_of_twelve_digits_pass(self):
+        self.assertEqual(found("we pin 5c385de1c688 (v25.12.6), kernel f9eefeeaa7d2"), [])
 
     def test_home_lan_addresses_fail_except_the_gateway_default(self):
         self.assertEqual(found("192.168.0.1 and 192.168.1.100/24"), [])
