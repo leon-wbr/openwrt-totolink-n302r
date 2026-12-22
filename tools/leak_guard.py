@@ -1,28 +1,26 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Fails if the maintainer's unit or home network shows up in the repository again (the PR CI's leak guard).
+"""Fails if a concrete hardware address or a home-network detail is in the repository (the PR CI's leak guard).
 
   tools/leak_guard.py        the tracked files of the checkout in the current directory
   tools/leak_guard.py -      text on stdin, e.g. `git log -p --format= BASE..HEAD | tools/leak_guard.py -`
 
 Prints path:line and what was found, never the value: CI logs of a public repository are public.
+MACs are found with : or - between the bytes, or bare after a name such as hwaddr; elsewhere twelve bare hex digits are
+mostly commit ids. Other spellings, such as a hexdump's, are not looked for.
 """
-import hashlib
 import os
 import re
 import subprocess
 import sys
 
-# PBKDF2 digests of MACs that must never come back (12 lower-case hex digits), so the list doesn't spell them out
-KNOWN = {
-    "1d7a63745429cb42face616ae031fae2bed51170d8b46d6530a549dfaa84769a",
-    "f3b6f6781abf897f93a5503c68304946027ffcfe99ec13e30418d24b693ddf49",
-    "fccf4870453a4f2e4e0c478fefbab5f630cfb905c72d61b3f95dc608e41528a9",
-}
-UNIT_OUI = "5c925e"  # Zioncom, on the unit: only masked (xx) or test values may follow it
-TEST_NIC = {"0000b0"}
-MAC = re.compile(r"(?<![0-9a-f:-])(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}(?![0-9a-f:-])|(?<![0-9a-f])[0-9a-f]{12}(?![0-9a-f])", re.I)
+# the MACs to write in docs and tests: RFC 7042's documentation range and 02:11:22:33:44:…, then the Wi-Fi driver's
+# built-in default, the docs' placeholder, broadcast and the vendor driver's usage example
+EXAMPLE = re.compile(r"00005e0053|0211223344|(?:00e04c818686|aabbccddeeff|ffffffffffff|001122334455)$")
+MAC = re.compile(r"(?<![0-9a-f])(?<!\b[0-9a-f]{2}[:-])((?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2})(?![0-9a-f]|[:-][0-9a-f]{2}\b)"
+                 r"|(?:addr\d?|mac|bssid)\W{1,5}([0-9a-f]{12})(?![0-9a-f])", re.I)
 RULES = [
+    (re.compile(r"\b(?:[0-9a-f]{2}[:-]){3}(?:[0-9a-f]{2}[:-]){0,2}xx\b", re.I), "a partly masked MAC"),
     (re.compile(r"(?<![\d.])192\.168\.0\.(?!1(?![\d]))\d{1,3}(?![\d.])"), "an address on the home LAN"),
     (re.compile("/" r"Users/[^/\s]+/"), "a home directory path"),
     (re.compile(r"\benp\d+s\d+f\d+\b"), "a host's interface name"),
@@ -32,24 +30,14 @@ RULES = [
 ]
 FIRMWARE = re.compile(r"^drivers/rtl8192cd/WlanHAL/Data/8192E/[^/]+\.bin$")
 NEVER = re.compile(r"(^|/)backup/|\.(bin|web|dat|img|pcap)$")
-_digests = {}
-
-
-def digest(mac):
-    if mac not in _digests:
-        _digests[mac] = hashlib.pbkdf2_hmac("sha256", mac.encode(), b"n302r-leak-guard", 20_000).hex()
-    return _digests[mac]
 
 
 def findings(text):
     out = []
     for n, line in enumerate(text.splitlines(), 1):
         for m in MAC.finditer(line):
-            mac = re.sub(r"[:-]", "", m.group()).lower()
-            if mac.startswith(UNIT_OUI) and mac[6:] not in TEST_NIC:
-                out.append((n, "a concrete MAC with the unit's OUI"))
-            elif digest(mac) in KNOWN:
-                out.append((n, "a listed MAC"))
+            if not EXAMPLE.match(re.sub(r"[:-]", "", m[1] or m[2]).lower()):
+                out.append((n, "a concrete MAC"))
         out += [(n, what) for rx, what in RULES if rx.search(line)]
     return out
 

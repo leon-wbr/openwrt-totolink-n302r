@@ -68,7 +68,7 @@ jobs:
           echo "$SHA256  /tmp/gitleaks.tgz" | sha256sum -c -
           tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
           /tmp/gitleaks git . --redact --no-banner -c .gitleaks.toml --log-opts="$RANGE"
-      - name: Leak guard on the tree (the unit's MACs, home LAN addresses, home paths, binaries)
+      - name: Leak guard on the tree (concrete MACs, home LAN addresses, home paths, binaries)
         run: python3 -I tools/leak_guard.py
       - name: Leak guard on the lines each commit adds
         env:

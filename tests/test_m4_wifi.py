@@ -12,7 +12,7 @@ BACKUP = ROOT.parent.parent.parent / "backup/mtd0.bin"  # the main tree's T3c ba
 
 
 def h601():
-    wlan = bytes.fromhex("5c925e0000b0") + bytes(42) + bytes(range(0x20, 0x20 + 98)) + bytes([3, 10, 7, 0x2D, 0, 0, 0x1F])
+    wlan = bytes.fromhex("00005e005301") + bytes(42) + bytes(range(0x20, 0x20 + 98)) + bytes([3, 10, 7, 0x2D, 0, 0, 0x1F])
     blk = b"H601\x04\x8e" + b"\x01" + bytes(12) + wlan
     return bytes(0x6000) + blk + bytes(0x1000 - len(blk))
 
@@ -20,7 +20,7 @@ def h601():
 class Calib(unittest.TestCase):
     def test_fields_land_on_the_hw_wlan_setting_offsets(self):
         lines = m4_wifi.calib(h601())
-        self.assertEqual(lines[0], "hwaddr=5c925e0000b0")
+        self.assertEqual(lines[0], "hwaddr=00005e005301")
         self.assertEqual(lines[1], "pwrlevelCCK_A=" + bytes(range(0x20, 0x2E)).hex())
         self.assertEqual(lines[7], "pwrdiffOFDM=" + bytes(range(0x74, 0x82)).hex())
         self.assertEqual(lines[8:], ["regdomain=3", "led_type=7", "xcap=45", "ther=31"])
@@ -32,7 +32,7 @@ class Calib(unittest.TestCase):
     @unittest.skipUnless(BACKUP.exists(), "no T3c backup")
     def test_the_units_own_block(self):
         lines = m4_wifi.calib(BACKUP.read_bytes())
-        self.assertRegex(lines[0], r"^hwaddr=5c925e[0-9a-f]{6}$")   # Zioncom's OUI
+        self.assertRegex(lines[0], r"^hwaddr=[0-9a-f]{12}$")
         self.assertEqual(lines[8:], ["regdomain=3", "led_type=7", "xcap=45", "ther=31"])
 
 
