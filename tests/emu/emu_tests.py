@@ -952,7 +952,7 @@ class T7_openwrt(T5_u5):
             e.expect(ANY_BOOT, 120)
             if at_handoff:
                 at_handoff(e)
-            self.wait_magic(e, self.ARMED, 120)                       # preinit's para arm
+            self.wait_magic(e, self.ARMED, 300)                       # preinit's para arm; slow on a loaded host
             e.expect(r"Please press Enter to activate this console", 300)
         except BaseException:
             e.stop()
@@ -1353,6 +1353,82 @@ class T7_openwrt(T5_u5):
             srv.close()
             e.stop()
             print("\n--- T-emu-7e console tail ---\n" + e.tail(30))
+
+    def wan_has(self, e, mac, mtu, since=0):
+        """eth1 has mac and mtu, so do the switch's NETIF entry 1 and L2 toCPU entry (FID 1, way 1), DHCP gave mac a lease
+        after the first `since` frames on the WAN cable, and the gateway answers."""
+        m = bytes.fromhex(mac.replace(":", ""))
+        n, row = int.from_bytes(m, "big"), 0x0f
+        for b in m:
+            row ^= b
+        l2 = 0x1b000000 + ((row << 2 | 1) << 5)
+        want = [mac, str(mtu), (n & 0x7ffff) << 13 | 2 << 1 | 1, n >> 19, (mtu & 7) << 29, mtu >> 3,
+                int.from_bytes(m[1:5], "big"), 1 << 23 | 1 << 22 | 1 << 18 | 1 << 17 | m[0]]
+        end = None
+        while True:
+            r = self.ssh("cat /sys/class/net/eth1/address /sys/class/net/eth1/mtu; for a in "
+                         f"{' '.join(hex(a) for a in (*range(0x1b040020, 0x1b040030, 4), l2, l2 + 4))}; do devmem $a; done; "
+                         "ping -c 1 -W 2 10.0.2.2")
+            got = r.stdout.split("\n")[:8]
+            if re.fullmatch(r"(0x[0-9A-Fa-f]{8} ?){6}", " ".join(got[2:])):   # else a cut ssh: retry
+                got[2:] = [int(v, 16) for v in got[2:]]
+                got[7] &= 3 << 23 | 1 << 22 | 1 << 18 | 1 << 17 | 0xff  # as the driver's own check: not auth, ageing, ports
+            acks = [f for f in pcap_frames(e.dir / "wan.pcap")[since:] if f[12:14] == b"\x08\0" and f[23] == 17 and
+                    f[34:36] == b"\0\x43" and f[70:76] == m and b"\x35\x01\x05" in f[282:]]
+            end = end or time.time() + 400                          # from the first ssh: dropbear may take a while
+            if got == want and acks and "1 packets received" in r.stdout or time.time() > end:
+                break
+            time.sleep(5)
+        print(r.stdout, r.stderr, f"{len(acks)} DHCP ACKs to {mac}")
+        self.assertEqual(got, want)
+        self.assertTrue(acks, f"no DHCP lease for {mac}")
+        self.assertIn("1 packets received", r.stdout)
+
+    def test_c_wan_mac_clone_live_and_after_a_reboot(self):
+        """docs/openwrt.md's "WAN MAC" command with the LAN up: eth1 takes the MAC at once and again on the next boot, where
+        netifd brings eth0 up first, and DHCP gives that MAC the lease. Unset, eth1 has a MAC of its own again; an MTU
+        applies the same way."""
+        clone = "02:11:22:33:44:55"
+        cmd = re.search(r"^uci set network\.wan_dev\.macaddr=AA:BB:CC:DD:EE:FF .*", (emu.ROOT / "docs/openwrt.md").read_text(),
+                        re.M)[0].replace("AA:BB:CC:DD:EE:FF", clone)
+        e = self.boot_armed("t7c", wan=True)
+        sent = lambda: len(pcap_frames(e.dir / "wan.pcap"))
+        try:
+            emu.ssh_banner(timeout=850)                             # a loaded host: 11 minutes seen; para gives up at 15
+            r = self.ssh("until mount | grep -q 'overlay type jffs2'; do sleep 2; done; cat /sys/class/net/eth1/address",
+                         timeout=300)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            own = r.stdout.strip()
+            self.wait_magic(e, self.DISARMED, 300)
+            self.wan_has(e, own, 1500)
+            print(cmd)
+            n = sent()
+            self.assertEqual(self.ssh(cmd, timeout=400).returncode, 0)
+            with self.subTest("live"):
+                self.wan_has(e, clone, 1500, n)
+            self.ssh("sync; reboot")
+            e.expect(ANY_BOOT, 180)
+            n = sent()
+            e.expect(r"Please press Enter to activate this console", 300)
+            emu.ssh_banner(timeout=850)
+            with self.subTest("after a reboot"):
+                self.wan_has(e, clone, 1500, n)
+            with self.subTest("a MAC whose bytes XOR to 0"):         # shares the broadcast's L2 row: no trap fallback (FFCR bit 1)
+                r = self.ssh("ip link set eth1 down && ip link set eth1 address 02:11:22:33:44:46 && "
+                             "ip link set eth1 up && cat /sys/class/net/eth1/address && devmem 0x1b804428")
+                print(r.stdout, r.stderr)
+                self.assertEqual(r.stdout.split()[:1], ["02:11:22:33:44:46"], r.stderr)
+                self.assertFalse(int(r.stdout.split()[1], 16) & 2)
+            n = sent()
+            self.ssh("uci delete network.wan_dev.macaddr; uci set network.wan_dev.mtu=1400; uci commit network; ifup wan",
+                     timeout=400)
+            # random per boot (eth0's at probe, plus one), so not the first boot's
+            own = self.ssh("cd /sys/class/net/eth1; while grep -q 02:11:22:33:44 address; do sleep 1; done; cat address").stdout.strip()
+            self.assertRegex(own, r"^([0-9a-f]{2}:){5}[0-9a-f]{2}$")
+            self.wan_has(e, own, 1400, n)
+        finally:
+            e.stop()
+            print("\n--- T-emu-7c console tail ---\n" + e.tail(20))
 
     def test_f_install_from_download_mode_over_tftp(self):
         """The install path from U6 (`para arm && reboot -f`, or the reset button held 5 s) or from stock (reset held at

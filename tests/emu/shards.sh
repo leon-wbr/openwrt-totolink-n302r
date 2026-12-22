@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # T-emu-7 in parallel QEMU shards, each on its own ports (EMU_PORT_BASE) and run dirs; un-niced, since the parachute's
 # timings are part of what's tested. Logs in $LOGS/t7-<n>.log; a failing test is rerun alone (serially) once.
-#   LOGS=dir tests/emu/shards.sh "a b d w s" "e f g_led h i" "g_overlay j k l m" "n o p r"
+#   LOGS=dir tests/emu/shards.sh "a b c d w s" "e f g_led h i" "g_overlay j k l m" "n o p r"
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 LOGS=${LOGS:?LOGS=dir}; mkdir -p "$LOGS"

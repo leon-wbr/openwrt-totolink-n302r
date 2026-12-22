@@ -1,0 +1,165 @@
+--- a/drivers/net/ethernet/rtl8196e-eth/rtl8196e_main.c
++++ b/drivers/net/ethernet/rtl8196e-eth/rtl8196e_main.c
+@@ -14,6 +14,7 @@
+ #include <linux/of.h>
+ #include <linux/string.h>
+ #include <linux/interrupt.h>
++#include <linux/mutex.h>
+ #include <linux/timer.h>
+ #include <linux/workqueue.h>
+ #include <linux/errno.h>
+@@ -126,6 +127,8 @@
+ 	struct net_device *ndev;
+ 	struct napi_struct napi;
+ 	struct rtl8196e_hw hw;
++	/* Keeps an opening WAN netdev off the switch while the reset worker, which doesn't take rtnl, has it. */
++	struct mutex switch_lock;
+ 	struct rtl8196e_ring *ring;
+ 	struct rtl8196e_dt_iface iface;
+ 	struct timer_list link_timer;
+@@ -706,8 +709,9 @@
+ }
+ 
+ /*
+- * Static toCPU entry for @mac and the broadcast entry in FID @fid, in way @fid
+- * of their rows so that the LAN and WAN entries never evict each other.
++ * Static toCPU entry for @mac in way @fid and the broadcast entry in way @fid + 2
++ * of their rows, so that neither the LAN and WAN entries nor a MAC whose bytes XOR
++ * to 0, which shares the broadcast's row, evict each other.
+  */
+ static int rtl8196e_l2_to_cpu(struct rtl8196e_priv *priv, const u8 *mac, u8 fid, u16 ports)
+ {
+@@ -716,7 +720,7 @@
+ 	ret = rtl8196e_hw_l2_add_cpu_entry(&priv->hw, mac, fid, fid, 0);
+ 	if (ret)
+ 		return ret;
+-	ret = rtl8196e_hw_l2_add_bcast_entry(&priv->hw, fid, fid, ports | rtl8196e_cpu_port_mask);
++	ret = rtl8196e_hw_l2_add_bcast_entry(&priv->hw, fid, fid + 2, ports | rtl8196e_cpu_port_mask);
+ 	if (ret)
+ 		netdev_warn(priv->ndev, "L2 broadcast entry failed (%d)\n", ret);
+ 	return rtl8196e_hw_l2_check_cpu_entry(&priv->hw, mac, fid, fid);
+@@ -1159,6 +1163,7 @@
+ 	/* The deep part our ring resync lacks: reset the switch silicon. A
+ 	 * best-effort L2-clear failure here is warned, not fatal — the real
+ 	 * "did the reset take" check is hw_reprogram (PHY/VLAN/NETIF/L2 entry). */
++	mutex_lock(&priv->switch_lock);
+ 	ret = rtl8196e_hw_swcore_reset(&priv->hw);
+ 	if (ret)
+ 		netdev_warn(ndev, "switch core reset: L2 clear failed (%d), continuing\n", ret);
+@@ -1168,16 +1173,17 @@
+ 		netdev_warn(ndev, "switch core reset: LED mode replay failed (%d)\n",
+ 			    ret);
+ 	ret = rtl8196e_hw_reprogram(priv);
++	/*
++	 * Publish the hold-down state before re-enabling NAPI. Timer kicks,
++	 * link polling and NAPI completion all consult this latch, so none of
++	 * them can re-enable carrier or device IRQs on a partial setup.
++	 */
++	WRITE_ONCE(priv->swcore_recovery_failed, ret != 0);
++	mutex_unlock(&priv->switch_lock);
+ 
+ 	if (ret) {
+ 		unsigned int delay_ms;
+ 
+-		/*
+-		 * Publish the hold-down state before re-enabling NAPI. Timer kicks,
+-		 * link polling and NAPI completion all consult this latch, so none of
+-		 * them can re-enable carrier or device IRQs on a partial setup.
+-		 */
+-		WRITE_ONCE(priv->swcore_recovery_failed, true);
+ 		napi_enable(&priv->napi);
+ 		netif_carrier_off(ndev);
+ 		rtl8196e_wan_carrier_off(priv);
+@@ -1201,7 +1207,6 @@
+ 		return;
+ 	}
+ 
+-	WRITE_ONCE(priv->swcore_recovery_failed, false);
+ 	priv->swcore_retry_count = 0;
+ 	timer_delete_sync(&priv->swcore_retry_timer);
+ 	/* Balance napi_disable() only after the recovery state is final. */
+@@ -1535,11 +1540,44 @@
+ 	return *(struct rtl8196e_priv **)netdev_priv(wan);
+ }
+ 
++/*
++ * The WAN MAC and MTU can change while eth0 runs, so eth1's open() puts them into the
++ * running switch. An L2 failure falls back to trap mode, as in rtl8196e_hw_reprogram().
++ */
++static int rtl8196e_wan_program(struct rtl8196e_priv *priv)
++{
++	struct net_device *wan = priv->wan_ndev;
++	u16 ports = rtl8196e_wan_ports(priv);
++	int ret = 0;
++
++	mutex_lock(&priv->switch_lock);
++	/* A failed reset left the switch down: its retry, or eth0's next open(), programs eth1 too. */
++	if (READ_ONCE(priv->swcore_recovery_failed))
++		goto out;
++	ret = rtl8196e_hw_netif_setup(&priv->hw, 1, wan->dev_addr, priv->wan_iface.vlan_id,
++				      wan->mtu, ports);
++	if (ret) {
++		netdev_err(wan, "NETIF setup failed (%d)\n", ret);
++		goto out;
++	}
++	ret = rtl8196e_l2_to_cpu(priv, wan->dev_addr, 1, ports);
++	if (ret) {
++		priv->l2_check_last = ret;
++		priv->l2_check_fail++;
++		netdev_warn(wan, "L2 toCPU entry failed (%d), enabling trap fallback\n", ret);
++		rtl8196e_hw_l2_trap_enable(&priv->hw);
++		ret = 0;
++	}
++out:
++	mutex_unlock(&priv->switch_lock);
++	return ret;
++}
++
+ /* The WAN netdev needs eth0's rings, so bringing it up brings eth0 up (as DSA does). */
+ static int rtl8196e_wan_open(struct net_device *wan)
+ {
+ 	struct rtl8196e_priv *priv = rtl8196e_wan_priv(wan);
+-	int ret = netif_running(priv->ndev) ? 0 : dev_open(priv->ndev, NULL);
++	int ret = netif_running(priv->ndev) ? rtl8196e_wan_program(priv) : dev_open(priv->ndev, NULL);
+ 
+ 	if (!ret)
+ 		rtl8196e_wan_update_carrier(priv);
+@@ -1570,20 +1608,9 @@
+ 	return NETDEV_TX_OK;
+ }
+ 
+-static int rtl8196e_wan_set_mac_address(struct net_device *wan, void *p)
+-{
+-	struct rtl8196e_priv *priv = rtl8196e_wan_priv(wan);
+-
+-	if (netif_running(priv->ndev))
+-		return -EBUSY;
+-	return eth_mac_addr(wan, p);
+-}
+-
+ static int rtl8196e_wan_change_mtu(struct net_device *wan, int new_mtu)
+ {
+-	struct rtl8196e_priv *priv = rtl8196e_wan_priv(wan);
+-
+-	if (netif_running(priv->ndev))
++	if (netif_running(wan))
+ 		return -EBUSY;
+ 	WRITE_ONCE(wan->mtu, new_mtu);
+ 	return 0;
+@@ -1593,7 +1620,7 @@
+ 	.ndo_open = rtl8196e_wan_open,
+ 	.ndo_stop = rtl8196e_wan_stop,
+ 	.ndo_start_xmit = rtl8196e_wan_xmit,
+-	.ndo_set_mac_address = rtl8196e_wan_set_mac_address,
++	.ndo_set_mac_address = eth_mac_addr,
+ 	.ndo_change_mtu = rtl8196e_wan_change_mtu,
+ };
+ 
+@@ -2066,6 +2093,7 @@
+ 	timer_setup(&priv->tx_reclaim_timer, rtl8196e_tx_reclaim_timer_fn, 0);
+ 	timer_setup(&priv->swcore_check_timer, rtl8196e_swcore_check_timer_fn, 0);
+ 	timer_setup(&priv->swcore_retry_timer, rtl8196e_swcore_retry_timer_fn, 0);
++	mutex_init(&priv->switch_lock);
+ 	INIT_WORK(&priv->swcore_reset_work, rtl8196e_swcore_reset_work_fn);
+ 	skb_queue_head_init(&priv->tx_defer_list);
+ 
